@@ -116,7 +116,7 @@ PERM_LABELS = {
     "tasks": "المهام",
     "suggestions": "الاقتراحات",
     "accounting_analytics": "التحليلات المحاسبية",
-    "important_links": "روابط مهمة",
+    "important_links": "روابط مهمة (متاحة للجميع)",
     "home_slides": "إدارة صور الرئيسية",
     "dashboard": "لوحة المتابعة",
     "accounting_edit_after_48h": "تعديل المحاسبة اليومية بعد 48 ساعة",
@@ -936,6 +936,9 @@ def load_user_perms(user_id: int) -> dict:
     perms = {k: False for k in PERM_KEYS}
     for r in rows:
         perms[r["perm_key"]] = bool(r["allowed"])
+    # Important links are readable by every authenticated employee;
+    # only the main administrator can change the directory.
+    perms["important_links"] = True
     return perms
 
 
@@ -5034,155 +5037,113 @@ def suggestions_page():
     )
 
 def normalize_url(url):
-    url = (url or "").strip()
-    if url and not url.startswith(("http://", "https://")):
-        url = "https://" + url
+    # Permit only HTTP(S) links in the shared company directory.
+    from urllib.parse import urlsplit
+    url = (url or '').strip()
+    if not url:
+        return ''
+    if '://' not in url:
+        url = 'https://' + url
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return ''
+    if (parsed.scheme.lower() not in ('https', 'http') or not parsed.hostname
+            or parsed.username or parsed.password
+            or any(ord(char) < 32 for char in url)):
+        return ''
     return url
 
 
-@app.route("/important-links", methods=["GET", "POST"])
+@app.route('/important-links', methods=['GET', 'POST'])
 @login_required
 def important_links():
+    # All authenticated users may open links; management is master-only.
     db = get_db()
     ensure_important_links_schema(db)
+    can_manage_links = session.get('username') == MASTER_USERNAME
+    if not session.get('_links_csrf'):
+        session['_links_csrf'] = uuid.uuid4().hex
 
-    if request.method == "POST":
-        action = (request.form.get("action") or "").strip()
-        link_id = (request.form.get("id") or "").strip()
-        title = (request.form.get("title") or "").strip()
-        url = normalize_url(request.form.get("url"))
-        category = (request.form.get("category") or "").strip()
+    if request.method == 'POST':
+        # Do not rely on hiding controls: enforce permissions on the server.
+        if not can_manage_links:
+            return render_template('no_permission.html'), 403
+        expected = session.get('_links_csrf') or ''
+        supplied = request.form.get('links_csrf') or ''
+        if not expected or not hmac.compare_digest(expected, supplied):
+            return 'طلب غير صالح. حدّث الصفحة وأعد المحاولة.', 400
+        action = (request.form.get('action') or '').strip()
+        raw_id = (request.form.get('id') or '').strip()
+        link_id = int(raw_id) if raw_id.isdigit() else None
+        title = (request.form.get('title') or '').strip()[:140]
+        url = normalize_url(request.form.get('url'))
+        category = (request.form.get('category') or '').strip()[:70]
+        if action in ('add', 'update'):
+            if not title or not url:
+                flash('أدخل وصفًا ورابط HTTP أو HTTPS صالحًا.', 'warning')
+                return redirect(url_for('important_links'))
 
-        if action in ("add", "update"):
-            if not title:
-                flash("وصف الموقع مطلوب", "warning")
-                return redirect(url_for("important_links"))
-            if not url:
-                flash("الرابط مطلوب", "warning")
-                return redirect(url_for("important_links"))
-
-        if action == "add":
-            max_order = db.execute(
-                "SELECT COALESCE(MAX(sort_order), 0) AS m FROM important_links"
-            ).fetchone()["m"]
-
-            db.execute("""
-                INSERT INTO important_links
-                (title, url, category, sort_order, created_at)
-                VALUES (?, ?, ?, ?, datetime('now'))
-            """, (title, url, category, max_order + 1))
+        if action == 'add':
+            next_order = db.execute('SELECT COALESCE(MAX(sort_order),0)+1 AS n FROM important_links').fetchone()['n']
+            db.execute('''INSERT INTO important_links(title,url,category,sort_order,created_at)
+                VALUES(?,?,?,?,datetime('now'))''', (title,url,category,next_order))
             db.commit()
-            flash("تمت إضافة الرابط", "success")
-
-        elif action == "update" and link_id:
-            db.execute("""
-                UPDATE important_links
-                SET title=?, url=?, category=?, updated_at=datetime('now')
-                WHERE id=?
-            """, (title, url, category, link_id))
+            flash('تمت إضافة الرابط.', 'success')
+        elif action == 'update' and link_id:
+            db.execute('''UPDATE important_links SET title=?,url=?,category=?,updated_at=datetime('now')
+                WHERE id=?''', (title,url,category,link_id))
             db.commit()
-            flash("تم تعديل الرابط", "success")
-
-        elif action == "delete" and link_id:
-            db.execute("DELETE FROM important_links WHERE id=?", (link_id,))
+            flash('تم تعديل الرابط.', 'success')
+        elif action == 'delete' and link_id:
+            db.execute('DELETE FROM important_links WHERE id=?',(link_id,))
             db.commit()
-            flash("تم حذف الرابط", "warning")
-
-        elif action == "toggle_pin" and link_id:
-            row = db.execute(
-                "SELECT is_pinned FROM important_links WHERE id=?",
-                (link_id,)
-            ).fetchone()
+            flash('تم حذف الرابط.', 'warning')
+        elif action == 'toggle_pin' and link_id:
+            db.execute('''UPDATE important_links SET is_pinned=CASE WHEN is_pinned=1 THEN 0 ELSE 1 END,
+                updated_at=datetime('now') WHERE id=?''',(link_id,))
+            db.commit()
+        elif action in ('move_up', 'move_down') and link_id:
+            row=db.execute('SELECT id,sort_order FROM important_links WHERE id=?',(link_id,)).fetchone()
             if row:
-                new_val = 0 if row["is_pinned"] else 1
-                db.execute(
-                    "UPDATE important_links SET is_pinned=?, updated_at=datetime('now') WHERE id=?",
-                    (new_val, link_id)
-                )
-                db.commit()
-
-        elif action in ("move_up", "move_down") and link_id:
-            row = db.execute(
-                "SELECT id, sort_order FROM important_links WHERE id=?",
-                (link_id,)
-            ).fetchone()
-
-            if row:
-                if action == "move_up":
-                    other = db.execute("""
-                        SELECT id, sort_order
-                        FROM important_links
-                        WHERE sort_order < ?
-                        ORDER BY sort_order DESC
-                        LIMIT 1
-                    """, (row["sort_order"],)).fetchone()
+                if action=='move_up':
+                    other=db.execute('''SELECT id,sort_order FROM important_links
+                        WHERE sort_order<? AND id!=? ORDER BY sort_order DESC,id ASC LIMIT 1''',
+                        (row['sort_order'],link_id)).fetchone()
                 else:
-                    other = db.execute("""
-                        SELECT id, sort_order
-                        FROM important_links
-                        WHERE sort_order > ?
-                        ORDER BY sort_order ASC
-                        LIMIT 1
-                    """, (row["sort_order"],)).fetchone()
-
+                    other=db.execute('''SELECT id,sort_order FROM important_links
+                        WHERE sort_order>? AND id!=? ORDER BY sort_order ASC,id DESC LIMIT 1''',
+                        (row['sort_order'],link_id)).fetchone()
                 if other:
-                    db.execute("UPDATE important_links SET sort_order=? WHERE id=?",
-                               (other["sort_order"], row["id"]))
-                    db.execute("UPDATE important_links SET sort_order=? WHERE id=?",
-                               (row["sort_order"], other["id"]))
-                    db.commit()
+                    with db:
+                        db.execute('UPDATE important_links SET sort_order=? WHERE id=?',(other['sort_order'],link_id))
+                        db.execute('UPDATE important_links SET sort_order=? WHERE id=?',(row['sort_order'],other['id']))
+        else:
+            return 'إجراء غير معروف', 400
+        return redirect(url_for('important_links'))
 
-        return redirect(url_for("important_links"))
-
-    q = (request.args.get("q") or "").strip()
-    category_filter = (request.args.get("category") or "").strip()
-    edit_id = (request.args.get("edit_id") or "").strip()
-
-    where = []
-    params = []
-
+    q=(request.args.get('q') or '').strip()[:120]
+    category_filter=(request.args.get('category') or '').strip()[:70]
+    where=[]
+    params=[]
     if q:
-        where.append("title LIKE ?")
-        params.append(f"%{q}%")
-
+        where.append('(title LIKE ? OR category LIKE ?)')
+        params.extend(['%'+q+'%', '%'+q+'%'])
     if category_filter:
-        where.append("category = ?")
+        where.append('category=?')
         params.append(category_filter)
-
-    where_sql = "WHERE " + " AND ".join(where) if where else ""
-
-    rows = db.execute(f"""
-        SELECT *
-        FROM important_links
-        {where_sql}
-        ORDER BY is_pinned DESC, sort_order ASC, id DESC
-    """, params).fetchall()
-
-    edit_row = None
-    if edit_id:
-        edit_row = db.execute(
-            "SELECT * FROM important_links WHERE id=?",
-            (edit_id,)
-        ).fetchone()
-
-    categories = db.execute("""
-        SELECT DISTINCT category
-        FROM important_links
-        WHERE category IS NOT NULL AND category != ''
-        ORDER BY category ASC
-    """).fetchall()
-
-    total_count = db.execute("SELECT COUNT(*) AS c FROM important_links").fetchone()["c"]
-
-    return render_template(
-        "important_links.html",
-        rows=rows,
-        edit_row=edit_row,
-        categories=categories,
-        total_count=total_count,
-        q=q,
-        category_filter=category_filter
-    )
+    where_sql=' WHERE '+' AND '.join(where) if where else ''
+    rows=db.execute('''SELECT * FROM important_links'''+where_sql+'''
+        ORDER BY is_pinned DESC,sort_order ASC,id DESC''',params).fetchall()
+    edit_id=(request.args.get('edit_id') or '').strip()
+    edit_row=(db.execute('SELECT * FROM important_links WHERE id=?',(int(edit_id),)).fetchone()
+              if can_manage_links and edit_id.isdigit() else None)
+    categories=db.execute('''SELECT DISTINCT category FROM important_links
+        WHERE category IS NOT NULL AND category!='' ORDER BY category''').fetchall()
+    total_count=db.execute('SELECT COUNT(*) AS c FROM important_links').fetchone()['c']
+    return render_template('important_links.html',rows=rows,edit_row=edit_row,
+        categories=categories,total_count=total_count,q=q,category_filter=category_filter,
+        can_manage_links=can_manage_links,links_csrf=session['_links_csrf'])
 
 # =========================
 # Monthly Commission
@@ -6219,6 +6180,8 @@ def permissions_page():
             )
 
         for k in PERM_KEYS:
+            if k == 'important_links':
+                continue  # Global read-only access; not an assignable permission.
             allowed = 1 if request.form.get(f"perm_{k}") == "on" else 0
             db.execute(
                 """
@@ -6282,6 +6245,14 @@ from debt_customers_ext import install_customer_directory, normalized_name, norm
 DEBT_CUSTOMERS = install_customer_directory(app, get_db, ensure_debts_ledger_schema,
                                             has_debt_permission, MASTER_USERNAME)
 
+
+# Professional manual-task board. Existing financial commitment tasks and other
+# modules are preserved; only the /tasks view and task_delete endpoint are upgraded.
+from task_flow_ext import install_task_flow
+install_task_flow(app, get_db, login_required, permission_required,
+                  ensure_financial_commitments_schema, ensure_employees_schema,
+                  status_color, open_ws, ws_upsert, ws_delete_by_id,
+                  ws_replace_all)
 
 # =========================
 # Run (Local)
