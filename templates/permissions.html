@@ -66,6 +66,7 @@
 
         <div class="row g-2">
           {% for k in perm_keys %}
+          {% if k != 'important_links' %}
           <div class="col-6 col-md-4 col-lg-3">
             <div class="form-check">
               <input class="form-check-input"
@@ -78,8 +79,10 @@
               </label>
             </div>
           </div>
+          {% endif %}
           {% endfor %}
         </div>
+        <div class="small text-muted mt-3">🔗 الروابط المهمة متاحة للفتح لجميع المستخدمين المسجلين تلقائيًا؛ الإضافة والتعديل والحذف والتثبيت والترتيب للإدارة الرئيسية فقط.</div>
 
         <div class="mt-3 d-grid d-md-inline-block">
           <button class="btn btn-success w-100 w-md-auto">حفظ الصلاحيات</button>
