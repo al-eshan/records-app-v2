@@ -268,7 +268,8 @@
         {% endif %}
 
 
-        {% if perms.get('important_links') %}
+        {# روابط مهمة متاحة لكل المستخدمين المسجلين؛ التحرير للإدارة فقط #}
+        {% if session.get('logged_in') %}
 
           <a
             href="{{ url_for('important_links') }}"
