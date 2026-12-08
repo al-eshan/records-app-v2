@@ -72,10 +72,14 @@
   <div class="tf-metrics">
     <div class="tf-metric"><small>المهام المعروضة</small><b>{{kpis.total}}</b></div>
     <div class="tf-metric"><small>مكتملة ومعتمدة</small><b>{{kpis.completed}}</b></div>
-    <div class="tf-metric"><small>متوسط الإنجاز</small><b>{{kpis.average}}%</b></div>
+    <div class="tf-metric"><small>نسبة الإنجاز المجمعة</small><b>{{kpis.average}}%</b></div>
     <div class="tf-metric"><small>بانتظار الاعتماد</small><b>{{kpis.pending}}</b></div>
     <div class="tf-metric"><small>متأخرة</small><b>{{kpis.late}}</b></div>
   </div>
+  <p class="tf-muted small mb-3">الإحصائيات موحدة: <strong>{{kpis.manual}}</strong> مهمة يدوية + <strong>{{kpis.automatic}}</strong> مهمة تلقائية
+     ({{kpis.alerts}} تنبيه سجلات وموظفين{% if session.perms and session.perms.get('financial_commitments') %} و{{kpis.financial}} التزام مالي{% endif %}).
+     {% if filters.q or filters.status or filters.priority or filters.branch or filters.assigned %}تصفية الجدول تطبّق على المهام اليدوية فقط.{% endif %}
+  </p>
 
   {% if admin and not filters.archived and not filters.deleted %}
   <div class="tile-card mb-3">
@@ -291,24 +295,79 @@
     </div>
   </div>
 
+  {% if not filters.archived and not filters.deleted %}
+  <section id="tf-auto">
   {% if session.perms and session.perms.get('financial_commitments') %}
   <div class="tile-card mb-3">
-    <details><summary class="h5 mb-0">💰 الالتزامات المالية (تلقائية) — {{commitments|length}}</summary>
-      <p class="small tf-muted mt-2">هذا القسم مستقل عن نسب إنجاز المهام اليدوية.</p>
+    <details><summary class="h5 mb-0">💰 المهام التلقائية: الالتزامات المالية — {{commitments|length}}</summary>
+      <p class="small tf-muted mt-2">تدخل هذه المهام في الإحصائيات المجمعة. اعتماد متابعة الالتزام لا يعني إثبات السداد، ولا يغيّر أي مبلغ مالي.</p>
       <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
-        <thead><tr><th>الجهة</th><th>المبلغ</th><th>تاريخ الإضافة</th></tr></thead>
-        <tbody>{% for c in commitments %}<tr><td>{{c.party}}</td><td>{{'%.2f'|format(c.amount or 0)}} ر.س</td><td>{{c.created_at or '-'}}</td></tr>{% else %}<tr><td colspan="3">لا توجد التزامات</td></tr>{% endfor %}</tbody>
+        <thead><tr><th>الجهة</th><th>المبلغ</th><th>تاريخ الإضافة</th><th>الإنجاز</th><th>الحالة</th><th>الإجراء</th></tr></thead>
+        <tbody>{% for c in commitments %}
+          <tr><td>{{c.party}}</td><td>{{'%.2f'|format(c.amount or 0)}} ر.س</td><td>{{c.created_at or '-'}}</td>
+            <td>{{c.progress}}%</td>
+            <td>{% if c.status=='completed' %}✅ مكتملة ومعتمدة{% elif c.status=='pending_review' %}⏳ بانتظار اعتماد الإدارة{% else %}◯ لم تبدأ{% endif %}</td>
+            <td>
+              {% if c.status=='not_started' %}
+                <form method="post" action="{{url_for('task_auto_action')}}" class="m-0">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input type="hidden" name="auto_key" value="{{c.key}}">
+                  <button class="btn btn-sm btn-outline-primary" name="action" value="submit">طلب إكمال المتابعة</button>
+                </form>
+              {% elif admin and c.status=='pending_review' %}
+                <form method="post" action="{{url_for('task_auto_action')}}" class="d-inline">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input type="hidden" name="auto_key" value="{{c.key}}">
+                  <button class="btn btn-sm btn-success" name="action" value="approve">✓ اعتماد</button>
+                </form>
+              {% endif %}
+              {% if admin and c.status!='not_started' %}
+                <form method="post" action="{{url_for('task_auto_action')}}" class="d-inline">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input type="hidden" name="auto_key" value="{{c.key}}">
+                  <button class="btn btn-sm btn-outline-warning" name="action" value="reopen">إعادة فتح</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}<tr><td colspan="6">لا توجد التزامات</td></tr>{% endfor %}</tbody>
       </table></div>
     </details>
   </div>
   {% endif %}
-  <div class="tile-card mb-3"><details><summary class="h5 mb-0">🔔 التنبيهات التلقائية (السجلات والموظفون) — {{rows|length}}</summary>
-    <p class="small tf-muted mt-2">تنبيهات السجلات والإقامات والعقود والتأمين تبقى مستقلة عن المهام اليدوية.</p>
-    <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
-      <thead><tr><th>المصدر</th><th>التنبيه</th><th>الرقم</th><th>الانتهاء</th><th>المتبقي (يوم)</th></tr></thead>
-      <tbody>{% for r in rows %}<tr class="{{r.color}}"><td>{{r.source}}</td><td>{{r.name}}</td><td>{{r.number}}</td><td>{{r.expiry}}</td><td>{{r.days_left}}</td></tr>{% else %}<tr><td colspan="5">لا توجد تنبيهات حالية</td></tr>{% endfor %}</tbody>
-    </table></div>
-  </details></div>
+  <div class="tile-card mb-3">
+    <details><summary class="h5 mb-0">🔔 المهام التلقائية: تنبيهات السجلات والموظفين — {{rows|length}}</summary>
+      <p class="small tf-muted mt-2">تُحتسب هذه التنبيهات في مجموع المهام ونسبة الإنجاز وحالة الاعتماد. عند تجديد السجل أو تاريخ انتهاء الموظف، تبدأ متابعة جديدة دون نقل اعتماد التنبيه السابق.</p>
+      <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
+        <thead><tr><th>المصدر</th><th>التنبيه</th><th>الرقم</th><th>الانتهاء</th><th>المتبقي (يوم)</th><th>الإنجاز</th><th>الحالة</th><th>الإجراء</th></tr></thead>
+        <tbody>{% for r in rows %}
+          <tr class="{{r.color}}">
+            <td>{{r.source}}</td><td>{{r.name}}</td><td>{{r.number}}</td><td>{{r.expiry}}</td><td>{{r.days_left}}</td>
+            <td>{{r.progress}}%</td>
+            <td>{% if r.status=='completed' %}✅ مكتملة ومعتمدة{% elif r.status=='pending_review' %}⏳ بانتظار اعتماد الإدارة{% else %}◯ لم تبدأ{% endif %}</td>
+            <td>
+              {% if r.status=='not_started' %}
+                <form method="post" action="{{url_for('task_auto_action')}}" class="m-0">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input type="hidden" name="auto_key" value="{{r.key}}">
+                  <button class="btn btn-sm btn-outline-primary" name="action" value="submit">طلب إكمال</button>
+                </form>
+              {% elif admin and r.status=='pending_review' %}
+                <form method="post" action="{{url_for('task_auto_action')}}" class="d-inline">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input type="hidden" name="auto_key" value="{{r.key}}">
+                  <button class="btn btn-sm btn-success" name="action" value="approve">✓ اعتماد</button>
+                </form>
+              {% endif %}
+              {% if admin and r.status!='not_started' %}
+                <form method="post" action="{{url_for('task_auto_action')}}" class="d-inline">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input type="hidden" name="auto_key" value="{{r.key}}">
+                  <button class="btn btn-sm btn-outline-warning" name="action" value="reopen">إعادة فتح</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}<tr><td colspan="8">لا توجد تنبيهات حالية</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+  </div>
+  </section>
+  {% endif %}
 </div>
 <script>
   (function () {

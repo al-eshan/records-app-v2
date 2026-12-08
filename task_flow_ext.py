@@ -8,6 +8,7 @@ import hmac
 import uuid
 
 from flask import request, session, flash, redirect, url_for, render_template
+from task_auto_ext import build_auto_tasks, install_auto_actions
 
 PRIORITIES = ('critical', 'high', 'medium', 'low')
 STATUSES = ('not_started', 'in_progress', 'blocked', 'pending_review', 'completed')
@@ -158,29 +159,6 @@ def install_task_flow(app, get_db, login_required, permission_required,
     def task_access(task):
         return _allowed(task, is_admin())
 
-    def auto_alerts(db):
-        alerts = []
-        window = 45
-        def parse(v):
-            try: return date.fromisoformat((v or '').strip())
-            except (ValueError, TypeError, AttributeError): return None
-        def add(source, name, number, expiry):
-            d = parse(expiry)
-            if not d: return
-            days_left = (d-date.today()).days
-            if days_left > window: return
-            alerts.append(dict(source=source,name=name,number=number or '-',
-                               expiry=d.isoformat(),days_left=days_left,color=status_color(d)))
-        for es in ('ES1', 'ES2', 'ES3'):
-            for r in db.execute(f'SELECT record_type,record_number,expiry_date FROM records_{es.lower()}').fetchall():
-                add(es,r['record_type'] or '',r['record_number'],r['expiry_date'])
-        for emp in db.execute('''SELECT name_ar,passport_expiry,iqama_expiry,insurance_expiry,
-                    contract_no,contract_expiry FROM employees''').fetchall():
-            name = (emp['name_ar'] or '').strip()
-            for label,field in [('جواز','passport_expiry'),('إقامة','iqama_expiry'),('تأمين','insurance_expiry'),('عقد','contract_expiry')]:
-                add('الموظفين', f'انتهاء {label} {name}', emp['contract_no'] if field=='contract_expiry' else '-', emp[field])
-        return sorted(alerts, key=lambda x: x['expiry'] or '9999-12-31')
-
     def dashboard():
         db = get_db()
         ensure_financial_commitments_schema(db)
@@ -233,19 +211,25 @@ def install_task_flow(app, get_db, login_required, permission_required,
             for note in db.execute(f'SELECT * FROM task_activity WHERE task_id IN ({marks}) ORDER BY id DESC',task_ids):
                 if len(notes_by[note['task_id']]) < 3:
                     notes_by[note['task_id']].append(note)
-        count_all = len(rows)
-        completed = sum(t['status']=='completed' for t in rows)
-        pending = sum(t['status']=='pending_review' for t in rows)
-        late = sum(bool(t['due_date'] and t['due_date']<date.today().isoformat() and t['status']!='completed') for t in rows)
-        avg = round(sum(int(t['progress'] or 0) for t in rows)/count_all) if count_all else 0
         users = db.execute('SELECT id,username FROM users ORDER BY username').fetchall() if admin else []
         edit_id = request.args.get('edit','')
         edit_row = next((t for t in rows if str(t['id'])==edit_id),None) if admin else None
-        commitments = db.execute('SELECT id,party,amount,task_id,created_at FROM financial_commitments ORDER BY id DESC').fetchall()
-        try:
-            alerts = auto_alerts(db)
-        except Exception as exc:
-            print('Task automatic alerts:',repr(exc));alerts=[]
+        can_finance = bool((session.get('perms') or {}).get('financial_commitments'))
+        alerts, commitments = build_auto_tasks(db, status_color, include_financial=can_finance)
+        show_auto = not (archived or deleted)
+        visible_alerts = alerts if show_auto else []
+        visible_commitments = commitments if show_auto else []
+        auto_items = visible_alerts + visible_commitments
+        counted_items = list(rows) + auto_items
+        count_all = len(counted_items)
+        completed = sum(t['status'] == 'completed' for t in counted_items)
+        pending = sum(t['status'] == 'pending_review' for t in counted_items)
+        late_manual = sum(bool(t['due_date'] and t['due_date'] < date.today().isoformat()
+                               and t['status'] != 'completed') for t in rows)
+        late_automatic = sum(t['days_left'] < 0 and t['status'] != 'completed'
+                             for t in visible_alerts)
+        late = late_manual + late_automatic
+        avg = round(sum(int(t['progress'] or 0) for t in counted_items) / count_all) if count_all else 0
         # Preserve the original automatic-alerts Google Sheets snapshot behavior.
         try:
             alert_headers=['source','name','number','expiry','days_left','color']
@@ -254,11 +238,13 @@ def install_task_flow(app, get_db, login_required, permission_required,
                 print('tasks_auto Google Sheets export was skipped or failed')
         except Exception as exc:
             print('Task automatic alerts sync:',repr(exc))
-        return render_template('tasks.html',tasks=rows,rows=alerts,commitments=commitments,
+        return render_template('tasks.html',tasks=rows,rows=visible_alerts,commitments=visible_commitments,
             admin=admin,users=users,steps_by=steps_by,notes_by=notes_by,edit_row=edit_row,
             csrf_token_tasks=_csrf(),today=date.today().isoformat(),
             filters=dict(q=search,priority=priority,status=status,branch=branch,assigned=assigned,archived=archived,deleted=deleted),
-            kpis=dict(total=count_all,completed=completed,pending=pending,late=late,average=avg),
+            kpis=dict(total=count_all,completed=completed,pending=pending,late=late,average=avg,
+                      manual=len(rows),automatic=len(auto_items),alerts=len(visible_alerts),
+                      financial=len(visible_commitments)),
             priorities=PRIORITIES,statuses=STATUSES,branches=BRANCHES)
 
     def task_create():
@@ -459,5 +445,9 @@ def install_task_flow(app, get_db, login_required, permission_required,
     @permission_required('tasks')
     def task_flow_action(tid):
         return task_change(tid)
+
+    install_auto_actions(app, get_db, login_required, permission_required,
+                         ensure_financial_commitments_schema, ensure_employees_schema,
+                         status_color, _token_valid)
 
     return setup_task_schema
