@@ -1,152 +1,328 @@
 {% extends "base.html" %}
 {% block content %}
-
-<div class="page-tiles">
-
-  <!-- ===== Header ===== -->
+<style>
+  .tf-page{direction:rtl;max-width:1480px;margin:auto}
+  .tf-page .page-titlebar{margin-bottom:16px}
+  .tf-muted{color:rgba(255,255,255,.70)!important}
+  .tf-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .tf-metric{border:1px solid var(--glass-border);border-radius:15px;background:var(--glass);padding:16px 13px;min-width:0}
+  .tf-metric small{color:rgba(255,255,255,.70);font-size:.79rem}
+  .tf-metric b{font-size:1.65rem;display:block;line-height:1.35;margin-top:3px}
+  .tf-toolbar{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-bottom:16px}
+  /* عرض جميع المهام اليدوية في جدول مع تفاصيل قابلة للفتح */
+  .tf-table-wrap{max-width:100%;overflow-x:auto;border:1px solid var(--glass-border);border-radius:12px}
+  .tf-task-table{margin:0;min-width:1110px;vertical-align:middle;--bs-table-bg:transparent;--bs-table-color:#fff;--bs-table-border-color:rgba(255,255,255,.10)}
+  .tf-task-table thead th{background:var(--thead-bg,rgba(32,41,53,.96));color:#fff;text-align:center;font-size:.83rem;font-weight:800;padding:13px 10px;white-space:nowrap;border-bottom:1px solid var(--thead-border,rgba(255,255,255,.25))}
+  .tf-task-table tbody td{padding:12px 10px;border-color:rgba(255,255,255,.10);color:#fff;text-align:center;font-size:.86rem}
+  .tf-task-table tbody tr.tf-row-main:hover > td{background:rgba(80,149,245,.09)}
+  .tf-task-table .tf-title-cell{text-align:right;min-width:220px;max-width:360px}
+  .tf-task-table .tf-title-cell strong{display:block;overflow-wrap:anywhere;line-height:1.55}
+  .tf-task-table .tf-title-cell small{color:rgba(255,255,255,.66);display:block;margin-top:3px}
+  .tf-task-table .tf-row-overdue > td:first-child{border-right:4px solid #fb7185}
+  .tf-task-table .tf-row-overdue > td{background:rgba(244,63,94,.065)}
+  .tf-task-table .tf-detail-row > td{padding:0!important;background:rgba(24,31,42,.58);text-align:right}
+  .tf-task-table .tf-detail-row[hidden]{display:none!important}
+  .tf-detail-content{padding:17px 20px 19px;text-align:right}
+  .tf-detail-content .tf-detail-heading{font-size:.85rem;font-weight:800;color:#c4e3ff;margin-bottom:7px}
+  .tf-detail-content .tf-detail-section{padding:11px 0;border-bottom:1px solid rgba(255,255,255,.10)}
+  .tf-detail-content .tf-detail-section:last-child{border-bottom:0}
+  .tf-detail-toggle[aria-expanded="true"]{background:rgba(59,130,246,.23);color:#fff}
+  .tf-progress-cell{min-width:145px}
+  .tf-progress-cell .tf-progress-track{height:8px;margin-top:6px}
+  .tf-pill{display:inline-flex;align-items:center;gap:4px;border-radius:30px;padding:4px 10px;font-size:.75rem;font-weight:800;background:rgba(255,255,255,.12);color:#fff}
+  .tf-pill.critical{background:rgba(220,53,69,.24);color:#ffc6cf;border:1px solid rgba(220,53,69,.45)}
+  .tf-pill.high{background:rgba(245,158,11,.23);color:#ffe0a3}
+  .tf-pill.medium{background:rgba(59,130,246,.23);color:#c9e3ff}
+  .tf-pill.low{background:rgba(20,184,166,.23);color:#bbf7ed}
+  .tf-pill.done{background:rgba(16,185,129,.20);color:#a4f4cf}
+  .tf-pill.late{background:rgba(244,63,94,.25);color:#ffbcc9}
+  .tf-pill.blocked{background:rgba(244,63,94,.25);color:#ffbcc9}
+  .tf-pill.review{background:rgba(245,158,11,.23);color:#ffdda1}
+  .tf-description{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem;color:rgba(255,255,255,.76);margin:8px 0 12px}
+  .tf-metadata{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0}
+  .tf-progress-track{height:11px;background:rgba(255,255,255,.13);border-radius:99px;overflow:hidden}
+  .tf-progress-fill{height:100%;background:linear-gradient(90deg,#25c9ad,#1695ee);border-radius:99px}
+  .tf-step{display:flex;align-items:center;gap:9px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:.86rem}
+  .tf-step form{margin:0;display:flex;align-items:center;flex:1;gap:9px}
+  .tf-step button{border:1px solid rgba(255,255,255,.25);border-radius:7px;width:28px;height:28px;min-width:28px;color:#fff;background:rgba(255,255,255,.09)}
+  .tf-step button[disabled]{opacity:.6}
+  .tf-step.done span{text-decoration:line-through;opacity:.63}
+  .tf-manage{border-top:1px solid rgba(255,255,255,.12);padding-top:10px;margin-top:11px}
+  .tf-manage summary,.tf-detail-content details summary{cursor:pointer;font-weight:700;color:#b8d9ff}
+  .tf-note{font-size:.78rem;line-height:1.6;border-inline-start:2px solid rgba(255,255,255,.22);padding-inline-start:9px;margin-top:7px;color:rgba(255,255,255,.7);overflow-wrap:anywhere}
+  .tf-page .form-label{font-size:.85rem}
+  .tf-page .form-control,.tf-page .form-select{min-width:0}
+  @media(max-width:1050px){.tf-metrics{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:610px){.tf-metrics{grid-template-columns:repeat(2,1fr)}.tf-metric{padding:12px}.tf-detail-content{padding:12px}}
+</style>
+<div class="page-tiles tf-page">
   <div class="page-titlebar d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div>
-      <h3 class="m-0">المهام الوظيفية الحالية</h3>
-      <span class="text-muted">مهام يدوية + التزامات تلقائية + تنبيهات الانتهاء</span>
+      <h3 class="m-0">مركز إدارة المهام والإنجاز</h3>
+      <span class="tf-muted small">جدول المهام • الأهمية • المسؤول • نسبة الإنجاز • متابعة واعتماد الإدارة</span>
     </div>
+    {% if admin %}
+      <div class="d-flex gap-2 flex-wrap">
+        <a href="{{url_for('tasks',archived=0 if filters.archived else 1)}}" class="btn btn-sm btn-outline-warning">{{'↩️ العودة للمهام' if filters.archived else '📦 أرشيف المهام'}}</a>
+        <a href="{{url_for('tasks',deleted=0 if filters.deleted else 1)}}" class="btn btn-sm {{'btn-danger' if filters.deleted else 'btn-outline-danger'}}">{{'↩️ العودة للمهام' if filters.deleted else '🗑️ محذوفات المهام'}}</a>
+      </div>
+    {% endif %}
   </div>
 
-  <!-- ===== Add manual task ===== -->
-  <div class="tile-card mb-3">
-    <form method="post" class="row g-2 align-items-end">
-      <div class="col-12 col-md-6">
-        <label class="form-label">مهمة يدوية</label>
-        <input type="text" name="title" class="form-control" placeholder="أضف مهمة يدوية" required>
-      </div>
-      <div class="col-12 col-md-3">
-        <label class="form-label">تاريخ (اختياري)</label>
-        <input type="date" name="due_date" class="form-control">
-      </div>
-      <div class="col-12 col-md-3 d-grid">
-        <button type="submit" class="btn btn-primary">حفظ</button>
-      </div>
-    </form>
+  <div class="tf-metrics">
+    <div class="tf-metric"><small>المهام المعروضة</small><b>{{kpis.total}}</b></div>
+    <div class="tf-metric"><small>مكتملة ومعتمدة</small><b>{{kpis.completed}}</b></div>
+    <div class="tf-metric"><small>متوسط الإنجاز</small><b>{{kpis.average}}%</b></div>
+    <div class="tf-metric"><small>بانتظار الاعتماد</small><b>{{kpis.pending}}</b></div>
+    <div class="tf-metric"><small>متأخرة</small><b>{{kpis.late}}</b></div>
   </div>
 
-  <!-- ===== Manual tasks ===== -->
+  {% if admin and not filters.archived and not filters.deleted %}
   <div class="tile-card mb-3">
-    <h5 class="mb-3">المهام اليدوية</h5>
-
-    <div class="table-responsive">
-      <table class="table table-bordered table-striped align-middle text-center">
-        <thead>
-          <tr>
-            <th>المهمة</th>
-            <th style="width:160px;">التاريخ</th>
-            <th style="width:140px;">إجراء</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {% if tasks|length == 0 %}
-          <tr>
-            <td colspan="3" class="text-center text-muted py-4">لا توجد مهام يدوية</td>
-          </tr>
-          {% endif %}
-
-          {% for t in tasks %}
-          <tr>
-            <td class="fw-semibold">{{ t["title"] }}</td>
-            <td>{{ t["due_date"] or "-" }}</td>
-            <td>
-              <form method="post"
-                    action="{{ url_for('task_delete', tid=t['id']) }}"
-                    onsubmit="return confirm('حذف المهمة؟');"
-                    class="m-0 d-flex justify-content-center">
-                <button type="submit" class="btn btn-sm btn-danger">حذف</button>
-              </form>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- ===== Financial commitments ===== -->
-  {% if session.perms and session.perms.get('financial_commitments') %}
-  <div class="tile-card mb-3">
-    <h5 class="mb-3">الالتزامات المالية (تلقائية)</h5>
-
-    <div class="table-responsive">
-      <table class="table table-bordered table-striped align-middle text-center">
-        <thead>
-          <tr>
-            <th>جهة الالتزام</th>
-            <th style="width:200px;">المبلغ</th>
-            <th style="width:220px;">تاريخ الإضافة</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {% if commitments|length == 0 %}
-          <tr>
-            <td colspan="3" class="text-center text-muted py-4">لا توجد التزامات مالية</td>
-          </tr>
-          {% endif %}
-
-          {% for c in commitments %}
-          <tr>
-            <td class="fw-semibold">{{ c.party }}</td>
-            <td>
-              <div class="d-inline-flex align-items-center gap-1">
-                <span class="fw-semibold">{{ '%.2f'|format(c.amount or 0) }}</span>
-                <span class="riyal-icon">
-                  <img src="{{ url_for('static', filename='img/riyal.png') }}">
-                </span>
-              </div>
-            </td>
-            <td class="text-muted small">{{ c.created_at }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    <details {% if edit_row %}open{% endif %}>
+      <summary>{{'✏️ تعديل المهمة' if edit_row else '＋ إضافة مهمة يدوية جديدة'}}</summary>
+      <form method="post" action="{{url_for('task_flow_action',tid=edit_row.id) if edit_row else url_for('tasks')}}" class="row g-3 mt-1">
+        <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}">
+        {% if edit_row %}<input type="hidden" name="action" value="edit">{% endif %}
+        <div class="col-12 col-lg-6">
+          <label class="form-label">عنوان المهمة *</label>
+          <input class="form-control" name="title" maxlength="220" required value="{{edit_row.title if edit_row else ''}}" placeholder="مثال: معالجة القطع الراكدة بفرع ES2">
+        </div>
+        <div class="col-12 col-lg-6">
+          <label class="form-label">المسؤول (حساب المستخدم)</label>
+          <select class="form-select" name="assigned_user_id"><option value="">غير مسند — للإدارة تحديده</option>
+            {% for u in users %}<option value="{{u.id}}" {% if edit_row and edit_row.assigned_user_id==u.id %}selected{% endif %}>{{u.username}}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-12 col-md-4">
+          <label class="form-label">الأهمية</label>
+          <select class="form-select" name="priority">
+            <option value="critical" {% if edit_row and edit_row.priority=='critical' %}selected{% endif %}>حرجة — عاجلة</option>
+            <option value="high" {% if edit_row and edit_row.priority=='high' %}selected{% endif %}>عالية</option>
+            <option value="medium" {% if not edit_row or edit_row.priority=='medium' %}selected{% endif %}>متوسطة</option>
+            <option value="low" {% if edit_row and edit_row.priority=='low' %}selected{% endif %}>منخفضة</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-4"><label class="form-label">الفرع</label>
+          <select class="form-select" name="branch_es"><option value="">عام — كل الفروع</option>
+            {% for b in branches %}<option value="{{b}}" {% if edit_row and edit_row.branch_es==b %}selected{% endif %}>{{b if b!='ADMIN' else 'الإدارة'}}</option>{% endfor %}</select>
+        </div>
+        <div class="col-12 col-md-4"><label class="form-label">طريقة حساب الإنجاز</label>
+          <select name="progress_mode" class="form-select" id="tfMode">
+            <option value="manual" {% if not edit_row or edit_row.progress_mode=='manual' %}selected{% endif %}>يدوية — يحددها المسؤول</option>
+            <option value="steps" {% if edit_row and edit_row.progress_mode=='steps' %}selected{% endif %}>تلقائية — حسب الخطوات</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-3"><label class="form-label">تاريخ البدء</label><input class="form-control" type="date" name="start_date" value="{{edit_row.start_date if edit_row else ''}}"></div>
+        <div class="col-12 col-md-3"><label class="form-label">تاريخ الاستحقاق</label><input class="form-control" type="date" name="due_date" value="{{edit_row.due_date if edit_row else ''}}"></div>
+        <div class="col-12 col-md-6"><label class="form-label">الوصف والتعليمات</label><textarea class="form-control" name="description" rows="2" maxlength="2000" placeholder="النتيجة المطلوبة ومعيار إتمام المهمة">{{edit_row.description if edit_row else ''}}</textarea></div>
+        {% if not edit_row %}
+        <div class="col-12"><label class="form-label">خطوات الإنجاز (كل خطوة في سطر) — مطلوبة عند اختيار الإنجاز التلقائي</label>
+          <textarea class="form-control" name="steps" rows="3" placeholder="حصر الأصناف&#10;مراجعة الأسعار&#10;تحديث المخزون&#10;رفع تقرير للإدارة"></textarea>
+        </div>
+        {% endif %}
+        <div class="col-12 d-flex gap-2 flex-wrap"><button type="submit" class="btn btn-primary">{{'حفظ تعديل المهمة' if edit_row else '＋ إنشاء المهمة'}}</button>
+          {% if edit_row %}<a href="{{url_for('tasks')}}" class="btn btn-outline-light">إلغاء التعديل</a>{% endif %}</div>
+      </form>
+    </details>
   </div>
   {% endif %}
 
-  <!-- ===== Alerts ===== -->
-  <div class="tile-card">
-    <h5 class="mb-3">التنبيهات (تلقائية)</h5>
+  <div class="tile-card mb-3">
+    <form class="row g-2 align-items-end" method="get" action="{{url_for('tasks')}}">
+      {% if filters.archived %}<input type="hidden" name="archived" value="1">{% endif %}
+      {% if filters.deleted %}<input type="hidden" name="deleted" value="1">{% endif %}
+      <div class="col-12 col-md-4"><label class="form-label">بحث</label><input name="q" class="form-control" value="{{filters.q}}" placeholder="ابحث باسم المهمة أو الوصف"></div>
+      <div class="col-6 col-md-2"><label class="form-label">الأهمية</label><select class="form-select" name="priority"><option value="">جميع الأولويات</option>
+        {% for value,label in [('critical','حرجة'),('high','عالية'),('medium','متوسطة'),('low','منخفضة')] %}<option value="{{value}}" {% if filters.priority==value %}selected{% endif %}>{{label}}</option>{% endfor %}
+      </select></div>
+      <div class="col-6 col-md-2"><label class="form-label">الحالة</label><select class="form-select" name="status"><option value="">جميع الحالات</option>
+        {% for value,label in [('not_started','لم تبدأ'),('in_progress','قيد التنفيذ'),('blocked','متوقفة'),('pending_review','بانتظار الاعتماد'),('completed','مكتملة')] %}<option value="{{value}}" {% if filters.status==value %}selected{% endif %}>{{label}}</option>{% endfor %}
+      </select></div>
+      <div class="col-6 col-md-2"><label class="form-label">الفرع</label><select class="form-select" name="branch"><option value="">كل الفروع</option>
+        {% for b in branches %}<option value="{{b}}" {% if filters.branch==b %}selected{% endif %}>{{b if b!='ADMIN' else 'الإدارة'}}</option>{% endfor %}
+      </select></div>
+      {% if admin %}
+      <div class="col-6 col-md-2"><label class="form-label">الموظف</label><select class="form-select" name="assigned"><option value="">الجميع</option>{% for u in users %}<option value="{{u.id}}" {% if filters.assigned==u.id|string %}selected{% endif %}>{{u.username}}</option>{% endfor %}</select></div>
+      {% endif %}
+      <div class="col-12 d-flex gap-2"><button class="btn btn-primary" type="submit">تطبيق التصفية</button><a class="btn btn-outline-secondary" href="{{url_for('tasks')}}">إلغاء الفلاتر</a></div>
+    </form>
+  </div>
 
-    <div class="table-responsive">
-      <table class="table table-bordered table-striped align-middle text-center">
-        <thead>
-          <tr>
-            <th>الموقع</th>
-            <th>المهمة</th>
-            <th style="width:160px;">الرقم</th>
-            <th style="width:160px;">تاريخ الانتهاء</th>
-            <th style="width:140px;">المتبقي (يوم)</th>
-          </tr>
-        </thead>
-
+  <!-- ===== جدول المهام اليدوية ===== -->
+  <div class="tile-card mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div>
+        <h5 class="m-0 fw-bold">{{'محذوفات المهام اليدوية' if filters.deleted else ('أرشيف المهام اليدوية' if filters.archived else 'جدول المهام اليدوية')}}</h5>
+        <span class="tf-muted small">اضغط «التفاصيل والإجراءات» لتحديث الإنجاز أو عرض الخطوات وسجل المتابعة.</span>
+      </div>
+      <span class="tf-pill">{{tasks|length}} مهمة</span>
+    </div>
+    <div class="tf-table-wrap" role="region" aria-label="جدول المهام اليدوية" tabindex="0">
+      <table class="table table-bordered align-middle tf-task-table">
+        <thead><tr>
+          <th scope="col" style="width:62px">رقم</th>
+          <th scope="col">المهمة</th>
+          <th scope="col">الأهمية</th>
+          <th scope="col">المسؤول</th>
+          <th scope="col">الفرع</th>
+          <th scope="col">موعد الإنجاز</th>
+          <th scope="col">نسبة الإنجاز</th>
+          <th scope="col">الحالة</th>
+          <th scope="col">الإجراءات</th>
+        </tr></thead>
         <tbody>
-          {% if rows|length == 0 %}
-          <tr>
-            <td colspan="5" class="text-center text-muted py-4">لا توجد مهام حالية</td>
+        {% for t in tasks %}
+          {% set can_update=admin or (t.assigned_user_id and t.assigned_user_id==session.get('user_id')) %}
+          {% set is_late=t.due_date and t.due_date<today and t.status!='completed' %}
+          <tr class="tf-row-main {% if is_late %}tf-row-overdue{% endif %}">
+            <td class="fw-semibold">#{{t.id}}</td>
+            <td class="tf-title-cell">
+              <strong>{{t.title}}</strong>
+              {% if t.progress_mode=='steps' %}<small>الإنجاز بالخطوات ({{t.steps_done}}/{{t.steps_total}})</small>{% endif %}
+            </td>
+            <td><span class="tf-pill {{t.priority}}">{% if t.priority=='critical' %}حرجة{% elif t.priority=='high' %}عالية{% elif t.priority=='low' %}منخفضة{% else %}متوسطة{% endif %}</span></td>
+            <td>{{t.assignee_name or 'غير مسند'}}</td>
+            <td>{{'الإدارة' if t.branch_es=='ADMIN' else (t.branch_es or 'عام')}}</td>
+            <td>
+              <span dir="ltr">{{t.due_date or '—'}}</span>
+              {% if is_late %}<div><span class="tf-pill late mt-1">متأخرة</span></div>{% endif %}
+            </td>
+            <td class="tf-progress-cell">
+              <strong>{{t.progress}}%</strong>
+              <div class="tf-progress-track" role="progressbar" aria-label="نسبة إنجاز {{t.title}}" aria-valuenow="{{t.progress}}" aria-valuemin="0" aria-valuemax="100"><div class="tf-progress-fill" style="width:{{t.progress}}%"></div></div>
+            </td>
+            <td><span class="tf-pill {% if t.status=='completed' %}done{% elif t.status=='blocked' %}blocked{% elif t.status=='pending_review' %}review{% endif %}">
+              {% if t.status=='completed' %}✓ مكتملة ومعتمدة{% elif t.status=='pending_review' %}⏳ بانتظار الاعتماد{% elif t.status=='blocked' %}⚠ متوقفة{% elif t.status=='in_progress' %}◔ قيد التنفيذ{% else %}○ لم تبدأ{% endif %}
+            </span></td>
+            <td>
+              <div class="d-flex flex-wrap justify-content-center align-items-center gap-2">
+                <button type="button" class="btn btn-sm btn-outline-primary tf-detail-toggle" data-target="tf-details-{{t.id}}" aria-controls="tf-details-{{t.id}}" aria-expanded="false">التفاصيل والإجراءات ▾</button>
+                {% if admin and filters.deleted %}
+                <form method="post" action="{{url_for('task_flow_action',tid=t.id)}}" class="m-0" onsubmit="return confirm('هل تريد استعادة المهمة من المحذوفات؟');">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}">
+                  <button type="submit" name="action" value="restore_deleted" class="btn btn-sm btn-success">↩️ استعادة</button>
+                </form>
+                {% elif admin and not filters.archived %}
+                <form method="post" action="{{url_for('task_flow_action',tid=t.id)}}" class="m-0" onsubmit="return confirm('حذف المهمة من الجدول؟ ستنتقل إلى محذوفات المهام ويمكن للإدارة استعادتها.');">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}">
+                  <button type="submit" name="action" value="delete" class="btn btn-sm btn-outline-danger" aria-label="حذف المهمة {{t.title}}">🗑️ حذف</button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
           </tr>
-          {% endif %}
-
-          {% for r in rows %}
-          <tr class="{{ r.color }}">
-            <td class="fw-semibold">{{ r.source }}</td>
-            <td>{{ r.name }}</td>
-            <td>{{ r.number or "-" }}</td>
-            <td>{{ r.expiry or "-" }}</td>
-            <td class="fw-semibold">{{ r.days_left }}</td>
-          </tr>
-          {% endfor %}
+          <tr class="tf-detail-row" id="tf-details-{{t.id}}" hidden><td colspan="9">
+            <div class="tf-detail-content">
+              {% if t.description %}<div class="tf-detail-section"><div class="tf-detail-heading">الوصف والتعليمات</div><p class="tf-description mb-0">{{t.description}}</p></div>{% endif %}
+              {% if steps_by[t.id] %}
+              <div class="tf-detail-section">
+                <div class="tf-detail-heading">خطوات التنفيذ ({{t.steps_done}} / {{t.steps_total}})</div>
+                {% for step in steps_by[t.id] %}
+                <div class="tf-step {% if step.is_done %}done{% endif %}">
+                  <form method="post" action="{{url_for('task_flow_action',tid=t.id)}}">
+                    <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input type="hidden" name="action" value="step_toggle"><input type="hidden" name="step_id" value="{{step.id}}">
+                    <button title="تغيير إنجاز الخطوة" type="submit" {% if not can_update or t.is_archived or t.is_deleted or (t.status=='completed' and not admin) %}disabled{% endif %}>{{'✓' if step.is_done else '○'}}</button>
+                    <span>{{step.title}}</span>
+                  </form>
+                  {% if admin and not t.is_archived and not t.is_deleted %}<form method="post" action="{{url_for('task_flow_action',tid=t.id)}}" onsubmit="return confirm('حذف هذه الخطوة؟')">
+                    <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input type="hidden" name="action" value="step_delete"><input type="hidden" name="step_id" value="{{step.id}}"><button type="submit" title="حذف الخطوة">×</button>
+                  </form>{% endif %}
+                </div>
+                {% endfor %}
+              </div>
+              {% endif %}
+              {% if can_update and not t.is_archived and not t.is_deleted and t.status!='completed' %}
+              <div class="tf-detail-section">
+                <div class="tf-detail-heading">متابعة إنجاز المهمة</div>
+                {% if t.progress_mode=='manual' %}
+                <form method="post" action="{{url_for('task_flow_action',tid=t.id)}}" class="d-flex gap-2 align-items-end flex-wrap mb-2">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input type="hidden" name="action" value="progress">
+                  <div style="max-width:110px"><label class="form-label mb-1">إنجاز %</label><input class="form-control form-control-sm" type="number" min="0" max="100" name="progress" value="{{t.progress}}" required></div>
+                  <div class="flex-grow-1"><label class="form-label mb-1">ملاحظة قصيرة</label><input class="form-control form-control-sm" name="note" maxlength="1000" placeholder="ما الذي تم إنجازه؟"></div>
+                  <button class="btn btn-sm btn-primary" type="submit">تحديث</button>
+                </form>
+                {% endif %}
+                <details><summary>＋ إضافة ملاحظة أو الإبلاغ عن توقف</summary>
+                  <form method="post" action="{{url_for('task_flow_action',tid=t.id)}}" class="mt-2 d-flex gap-2 flex-wrap">
+                    <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><textarea class="form-control" name="note" rows="2" maxlength="1000" required placeholder="سبب التأخر، الإنجاز، أو المشكلة"></textarea>
+                    <button type="submit" name="action" value="note" class="btn btn-sm btn-outline-light">حفظ ملاحظة</button>
+                    <button type="submit" name="action" value="blocked" class="btn btn-sm btn-outline-warning">تسجيل توقف</button>
+                  </form>
+                </details>
+              </div>
+              {% endif %}
+              {% if admin and not t.is_deleted %}
+              <div class="tf-detail-section">
+                <div class="tf-detail-heading">إجراءات الإدارة</div>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                  {% if not t.is_archived %}
+                    <a class="btn btn-sm btn-outline-light" href="{{url_for('tasks',edit=t.id)}}">✏️ تعديل المهمة</a>
+                    {% if t.progress==100 and t.status!='completed' %}<form method="post" action="{{url_for('task_flow_action',tid=t.id)}}">
+                      <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><button type="submit" class="btn btn-sm btn-success" name="action" value="approve">✓ اعتماد الإنجاز</button></form>{% endif %}
+                    {% if t.status in ('completed','blocked','pending_review') %}<form method="post" action="{{url_for('task_flow_action',tid=t.id)}}">
+                      <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><button type="submit" class="btn btn-sm btn-outline-warning" name="action" value="reopen">إعادة فتح</button></form>{% endif %}
+                    <form method="post" action="{{url_for('task_flow_action',tid=t.id)}}" onsubmit="return confirm('نقل المهمة إلى الأرشيف دون حذف سجل الإنجاز؟')">
+                      <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><button type="submit" class="btn btn-sm btn-outline-danger" name="action" value="archive">أرشفة</button></form>
+                  {% else %}<form method="post" action="{{url_for('task_flow_action',tid=t.id)}}"><input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><button type="submit" class="btn btn-sm btn-success" name="action" value="restore">استعادة المهمة</button></form>{% endif %}
+                </div>
+                {% if not t.is_archived %}
+                <details class="mt-2"><summary>إضافة خطوة فرعية</summary><form method="post" action="{{url_for('task_flow_action',tid=t.id)}}" class="mt-2 d-flex gap-2">
+                  <input type="hidden" name="tasks_csrf" value="{{csrf_token_tasks}}"><input class="form-control form-control-sm" name="step_title" maxlength="220" required placeholder="وصف الخطوة"><button type="submit" name="action" value="step_add" class="btn btn-sm btn-outline-primary">إضافة</button>
+                </form></details>
+                {% endif %}
+              </div>
+              {% endif %}
+              {% if notes_by[t.id] %}
+              <div class="tf-detail-section">
+                <details><summary>سجل المتابعة (آخر 3 تحديثات)</summary>
+                  {% for item in notes_by[t.id] %}<div class="tf-note">{{item.actor}} — {{item.created_at}}<div>{{item.note or item.action}}</div></div>{% endfor %}
+                </details>
+              </div>
+              {% endif %}
+              {% if not t.description and not steps_by[t.id] and not can_update and not admin and not notes_by[t.id] %}<p class="tf-muted small mb-0">لا توجد تفاصيل إضافية لهذه المهمة.</p>{% endif %}
+            </div>
+          </td></tr>
+        {% else %}
+          <tr><td colspan="9" class="py-4 tf-muted text-center">لا توجد مهام مطابقة. {% if admin and not filters.archived and not filters.deleted %}استخدم «إضافة مهمة يدوية جديدة» للبدء.{% endif %}</td></tr>
+        {% endfor %}
         </tbody>
       </table>
     </div>
   </div>
 
+  {% if session.perms and session.perms.get('financial_commitments') %}
+  <div class="tile-card mb-3">
+    <details><summary class="h5 mb-0">💰 الالتزامات المالية (تلقائية) — {{commitments|length}}</summary>
+      <p class="small tf-muted mt-2">هذا القسم مستقل عن نسب إنجاز المهام اليدوية.</p>
+      <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
+        <thead><tr><th>الجهة</th><th>المبلغ</th><th>تاريخ الإضافة</th></tr></thead>
+        <tbody>{% for c in commitments %}<tr><td>{{c.party}}</td><td>{{'%.2f'|format(c.amount or 0)}} ر.س</td><td>{{c.created_at or '-'}}</td></tr>{% else %}<tr><td colspan="3">لا توجد التزامات</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+  </div>
+  {% endif %}
+  <div class="tile-card mb-3"><details><summary class="h5 mb-0">🔔 التنبيهات التلقائية (السجلات والموظفون) — {{rows|length}}</summary>
+    <p class="small tf-muted mt-2">تنبيهات السجلات والإقامات والعقود والتأمين تبقى مستقلة عن المهام اليدوية.</p>
+    <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
+      <thead><tr><th>المصدر</th><th>التنبيه</th><th>الرقم</th><th>الانتهاء</th><th>المتبقي (يوم)</th></tr></thead>
+      <tbody>{% for r in rows %}<tr class="{{r.color}}"><td>{{r.source}}</td><td>{{r.name}}</td><td>{{r.number}}</td><td>{{r.expiry}}</td><td>{{r.days_left}}</td></tr>{% else %}<tr><td colspan="5">لا توجد تنبيهات حالية</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details></div>
 </div>
-
+<script>
+  (function () {
+    document.addEventListener('click', function (event) {
+      var toggle = event.target.closest('.tf-detail-toggle');
+      if (!toggle) return;
+      var id = toggle.getAttribute('data-target');
+      var details = document.getElementById(id);
+      if (!details) return;
+      var expanded = toggle.getAttribute('aria-expanded') === 'true';
+      details.hidden = expanded;
+      toggle.setAttribute('aria-expanded', String(!expanded));
+      toggle.textContent = expanded ? 'التفاصيل والإجراءات ▾' : 'إغلاق التفاصيل ▴';
+    });
+  })();
+</script>
 {% endblock %}
