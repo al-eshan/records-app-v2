@@ -71,13 +71,13 @@
 
       <div class="page-titlebar d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
-          <h3 class="m-0">استعلام حركات المحاسبة اليومية — {{ kind }}</h3>
+          <h3 class="m-0">استعلام حركات المحاسبة اليومية — {{ 'صيانة السيارات' if kind == 'MAINT' else kind }}</h3>
           <span class="text-muted">استعلام حسب الفترة مع الإجماليات</span>
         </div>
 
         <div class="d-flex gap-2 flex-wrap movements-actions">
-          <a class="btn btn-secondary" href="{{ url_for('accounting_es', kind=kind) }}">رجوع</a>
-          <a class="btn btn-primary" href="{{ url_for('accounting_daily', kind=kind, date=date_to) }}">فتح يوم</a>
+          <a class="btn btn-secondary" href="{{ url_for('maintenance_home') if kind == 'MAINT' else url_for('accounting_es', kind=kind) }}">رجوع</a>
+          <a class="btn btn-primary" href="{{ url_for('maintenance_daily', date=date_to) if kind == 'MAINT' else url_for('accounting_daily', kind=kind, date=date_to) }}">فتح يوم</a>
         </div>
       </div>
 
@@ -104,7 +104,7 @@
         <div class="col-12 col-md-3 d-flex gap-2">
           <button class="btn btn-success flex-grow-1 flex-md-grow-0" type="submit">بحث</button>
           <a class="btn btn-secondary flex-grow-1 flex-md-grow-0"
-             href="{{ url_for('accounting_movements', kind=kind, **{'from': date_from, 'to': date_to, 'approval': approval_filter}) }}">
+             href="{{ url_for('maintenance_movements', **{'from': date_from, 'to': date_to, 'approval': approval_filter}) if kind == 'MAINT' else url_for('accounting_movements', kind=kind, **{'from': date_from, 'to': date_to, 'approval': approval_filter}) }}">
             تحديث
           </a>
         </div>
@@ -246,7 +246,7 @@
                 </td>
                 <td>
                   <a class="btn btn-sm btn-primary"
-                     href="{{ url_for('accounting_daily', kind=kind, date=r.day_date) }}">
+                     href="{{ url_for('maintenance_daily', date=r.day_date) if kind == 'MAINT' else url_for('accounting_daily', kind=kind, date=r.day_date) }}">
                     فتح
                   </a>
                 </td>
@@ -269,7 +269,7 @@
             <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
               <div class="fw-bold">{{ r.day_date }}</div>
               <a class="btn btn-sm btn-primary"
-                 href="{{ url_for('accounting_daily', kind=kind, date=r.day_date) }}">
+                 href="{{ url_for('maintenance_daily', date=r.day_date) if kind == 'MAINT' else url_for('accounting_daily', kind=kind, date=r.day_date) }}">
                 فتح
               </a>
             </div>

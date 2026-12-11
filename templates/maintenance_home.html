@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .maintenance-home{max-width:1100px;margin:10px auto;direction:rtl}
+  .maintenance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:24px}
+  .maintenance-tile{display:flex;flex-direction:column;gap:16px;min-height:200px;justify-content:space-between;padding:26px;border:1px solid var(--glass-border);border-radius:18px;background:var(--glass);text-decoration:none;color:inherit;transition:transform .15s ease,border-color .15s ease}
+  .maintenance-tile:hover{transform:translateY(-3px);border-color:rgba(100,180,255,.7);color:inherit}
+  .maintenance-icon{font-size:2.3rem}.maintenance-title{font-size:1.3rem;font-weight:800}.maintenance-desc{font-size:.91rem;opacity:.8}
+  @media(max-width:700px){.maintenance-grid{grid-template-columns:1fr}}
+</style>
+<div class="page-tiles maintenance-home">
+  <div class="page-titlebar">
+    <h3 class="mb-2">🛠️ قسم صيانة السيارات</h3>
+    <p class="text-muted mb-0">محاسبة خاصة بالصيانة، منفصلة عن محاسبة فروع قطع الغيار.</p>
+  </div>
+  <div class="maintenance-grid">
+    <a href="{{ url_for('maintenance_daily', date=today) }}" class="maintenance-tile">
+      <div class="maintenance-icon">🧾</div>
+      <div class="maintenance-title">المحاسبة اليومية</div>
+      <div class="maintenance-desc">تسجيل الصندوق والمبيعات والمصروفات ومتابعة الإنجاز اليومي.</div>
+    </a>
+    <a href="{{ url_for('maintenance_movements', **{'from': today, 'to': today}) }}" class="maintenance-tile">
+      <div class="maintenance-icon">📊</div>
+      <div class="maintenance-title">استعلام حركات المحاسبة</div>
+      <div class="maintenance-desc">مراجعة حركات الصيانة بحسب الفترة وإظهار الإجماليات والفروقات.</div>
+    </a>
+  </div>
+</div>
+{% endblock %}

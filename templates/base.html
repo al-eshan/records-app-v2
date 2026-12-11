@@ -196,6 +196,11 @@
         {% set perms = session.get('perms') or {} %}
 
 
+        {% if session.get('account_scope') == 'maintenance' %}
+          <a href="{{ url_for('maintenance_home') }}" class="menu-card {% if request.path == '/maintenance' %}active{% endif %}">الرئيسية</a>
+          <a href="{{ url_for('maintenance_daily') }}" class="menu-card {% if request.path == '/maintenance/daily' %}active{% endif %}">المحاسبة اليومية</a>
+          <a href="{{ url_for('maintenance_movements') }}" class="menu-card {% if request.path == '/maintenance/movements' %}active{% endif %}">استعلام حركات المحاسبة</a>
+        {% else %}
         {% if perms.get('home') %}
 
           <a
@@ -219,6 +224,10 @@
 
         {% endif %}
 
+
+        {% if session.get('username') == 'adm-es' %}
+          <a href="{{ url_for('maintenance_home') }}" class="menu-card {% if request.path.startswith('/maintenance') %}active{% endif %}">🛠️ صيانة السيارات</a>
+        {% endif %}
 
         {% if perms.get('records_home') %}
 
@@ -341,6 +350,7 @@
         {% endif %}
 
 
+        {% endif %} {# end main-account links #}
         <div class="sidebar-footer">
 
           <a

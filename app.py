@@ -355,6 +355,30 @@ def ensure_home_slides_schema(db):
     db.commit()
 
 
+def ensure_user_scope_schema(db):
+    """Keep maintenance logins separate from existing branch accounts."""
+    cols = {r[1] for r in db.execute("PRAGMA table_info(users)").fetchall()}
+    if "account_scope" not in cols:
+        db.execute("ALTER TABLE users ADD COLUMN account_scope TEXT NOT NULL DEFAULT 'main'")
+        db.commit()
+
+
+def _maintenance_access():
+    return (session.get("account_scope") == "maintenance"
+            or session.get("username") == MASTER_USERNAME)
+
+
+def maintenance_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not session.get("logged_in"):
+            return redirect(url_for("login"))
+        if not _maintenance_access():
+            return render_template("no_permission.html"), 403
+        return fn(*args, **kwargs)
+    return wrapper
+
+
 def ensure_master_user():
     """Ensure master user exists and has ALL perms = 1."""
     db = get_db()
@@ -393,6 +417,7 @@ def _ensure_bootstrap():
         ensure_db_schema_once()
         db = get_db()
 
+        ensure_user_scope_schema(db)
         ensure_financial_commitments_schema(db)
         ensure_debts_ledger_schema(db)
         ensure_important_links_schema(db)
@@ -933,6 +958,10 @@ def load_user_perms(user_id: int) -> dict:
         (user_id,),
     ).fetchall()
 
+    account = db.execute("SELECT account_scope FROM users WHERE id=?", (user_id,)).fetchone()
+    if account and account["account_scope"] == "maintenance":
+        return {key: False for key in PERM_KEYS}
+
     perms = {k: False for k in PERM_KEYS}
     for r in rows:
         perms[r["perm_key"]] = bool(r["allowed"])
@@ -1136,7 +1165,7 @@ def inject_helpers():
 @app.route("/", methods=["GET"])
 def root():
     if session.get("logged_in"):
-        return redirect(url_for("home"))
+        return redirect(url_for("maintenance_home" if session.get("account_scope") == "maintenance" else "home"))
     return redirect(url_for("login"))
 
 
@@ -1148,7 +1177,7 @@ def login():
 
         db = get_db()
         user = db.execute(
-            "SELECT id, username, password_hash, is_admin FROM users WHERE username=?",
+            "SELECT id, username, password_hash, is_admin, account_scope FROM users WHERE username=?",
             (u,),
         ).fetchone()
 
@@ -1157,13 +1186,37 @@ def login():
             session["logged_in"] = True
             session["user_id"] = user["id"]
             session["username"] = user["username"]
+            session["account_scope"] = user["account_scope"] or "main"
             session["is_admin"] = int(user["is_admin"] or 0) == 1
             session["perms"] = load_user_perms(user["id"])
-            return redirect(url_for("home"))
+            return redirect(url_for("maintenance_home" if session["account_scope"] == "maintenance" else "home"))
 
         flash("اسم المستخدم أو كلمة المرور غير صحيحة", "danger")
 
     return render_template("login.html")
+
+
+@app.before_request
+def _guard_maintenance_sessions():
+    # Recheck user scope on every request so hidden menus cannot be bypassed.
+    if not session.get("logged_in"):
+        return
+    db = get_db()
+    row = db.execute("SELECT username,account_scope FROM users WHERE id=?",
+                     (session.get("user_id"),)).fetchone()
+    if not row or row["username"] != session.get("username"):
+        session.clear()
+        return redirect(url_for("login"))
+    scope = row["account_scope"] or "main"
+    if scope != session.get("account_scope"):
+        session["account_scope"] = scope
+    if scope == "maintenance":
+        allowed = {"root", "login", "logout", "static",
+                   "maintenance_home", "maintenance_daily", "maintenance_movements"}
+        if request.endpoint not in allowed:
+            return render_template("no_permission.html"), 403
+        if any((session.get("perms") or {}).values()):
+            session["perms"] = {key: False for key in PERM_KEYS}
 
 
 # =========================
@@ -3373,6 +3426,10 @@ def _normalize_kind(kind: str) -> str:
 
 
 def _require_accounting_kind_perm(kind: str):
+    if (kind or "").upper().strip() == "MAINT":
+        if _maintenance_access():
+            return "MAINT", None
+        return None, (render_template("no_permission.html"), 403)
     kind = _normalize_kind(kind)
     if not kind:
         return None, ("Not Found", 404)
@@ -3528,7 +3585,7 @@ def accounting_daily(kind):
         day_date = (request.args.get("date") or "").strip() or date.today().isoformat()
 
     if request.method == "POST" and request.form.get("action") == "open_date":
-        return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+        return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
 
     perms = session.get("perms") or {}
     can_edit_day, has_after_48h_override = _can_edit_accounting_day(day_date, perms)
@@ -3552,7 +3609,7 @@ def accounting_daily(kind):
 
         if not approval_header:
             flash("احفظ المحاسبة اليومية أولاً قبل اعتماد الإدارة المالية.", "warning")
-            return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+            return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
 
         db.execute(
             """
@@ -3575,7 +3632,7 @@ def accounting_daily(kind):
         else:
             flash("تم اعتماد الحالة: مرفوض وتحت المعالجة", "danger")
 
-        return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+        return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
 
     if request.method == "POST":
         if not can_edit_day:
@@ -3583,10 +3640,10 @@ def accounting_daily(kind):
                 "انتهت مهلة تعديل هذا التاريخ بعد مرور 48 ساعة. يلزم صلاحية الإدارة للتعديل.",
                 "danger",
             )
-            return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+            return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
 
         if request.form.get("action") != "save":
-            return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+            return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
 
         legacy_header = db.execute(
             "SELECT * FROM daily_header WHERE es=? AND day_date=?",
@@ -3595,7 +3652,7 @@ def accounting_daily(kind):
         if (legacy_header and int(legacy_header["ledger_version"] or 1) == 1
                 and not _may_complete_nov8_legacy_day(db, kind, day_date, legacy_header)):
             flash("هذا السجل يحتوي على بيانات قديمة أو اعتماد، وهو محمي من التحويل التلقائي.", "warning")
-            return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+            return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
 
         cash_start = _to_float(request.form.get("cash_start"), 0)
         cash_end = _to_float(request.form.get("cash_end"), 0)
@@ -3606,10 +3663,10 @@ def accounting_daily(kind):
         amounts = request.form.getlist("line_amount")
         if not (len(categories) == len(descriptions) == len(amounts)):
             flash("بيانات صفوف العمليات غير مكتملة.", "danger")
-            return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+            return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
         if len(categories) > 500:
             flash("الحد الأقصى 500 عملية في اليوم.", "danger")
-            return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+            return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
 
         line_items = []
         for category, description, amount_raw in zip(categories, descriptions, amounts):
@@ -3617,7 +3674,7 @@ def accounting_daily(kind):
             description = (description or "").strip()[:300]
             if category not in DAILY_LINE_CATEGORIES:
                 flash("حالة العملية غير صحيحة.", "danger")
-                return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+                return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
             if not (description or (amount_raw or "").strip()):
                 continue
             try:
@@ -3626,7 +3683,7 @@ def accounting_daily(kind):
                     raise ValueError("Invalid amount")
             except ValueError:
                 flash("المبلغ يجب أن يكون رقمًا موجبًا أو صفرًا.", "danger")
-                return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+                return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
             line_items.append((category, description, amount))
 
         sums = _daily_v2_sums([{"category": c, "amount": v} for c, _, v in line_items])
@@ -3639,7 +3696,7 @@ def accounting_daily(kind):
             if (current_header and int(current_header["ledger_version"] or 1) == 1
                     and not _may_complete_nov8_legacy_day(db, kind, day_date, current_header)):
                 flash("تم إيقاف الحفظ: السجل القديم يحتوي على بيانات محفوظة.", "danger")
-                return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+                return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
             db.execute(
                 "INSERT OR IGNORE INTO daily_header (es, day_date, created_at) VALUES (?, ?, datetime('now'))",
                 (kind, day_date),
@@ -3662,7 +3719,7 @@ def accounting_daily(kind):
             """, [(header_id, c, d, v) for c, d, v in line_items])
 
         flash("تم حفظ المحاسبة اليومية بنجاح", "success")
-        return redirect(url_for("accounting_daily", kind=kind, date=day_date))
+        return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
 
     header = db.execute(
         "SELECT * FROM daily_header WHERE es=? AND day_date=?",
@@ -4187,6 +4244,28 @@ def accounting_movements(kind):
         rows=rows,
         overall=overall,
     )
+# Dedicated workshop accounting (MAINT uses existing ledger tables and calculations).
+@app.route("/maintenance")
+@login_required
+@maintenance_required
+def maintenance_home():
+    return render_template("maintenance_home.html", today=date.today().isoformat())
+
+
+@app.route("/maintenance/daily", methods=["GET", "POST"])
+@login_required
+@maintenance_required
+def maintenance_daily():
+    return accounting_daily("MAINT")
+
+
+@app.route("/maintenance/movements", methods=["GET"])
+@login_required
+@maintenance_required
+def maintenance_movements():
+    return accounting_movements("MAINT")
+
+
 @app.route("/accounting/commitments", methods=["GET", "POST"])
 @login_required
 @permission_required("financial_commitments")
@@ -6143,6 +6222,9 @@ def permissions_page():
     if request.method == "POST" and request.form.get("action") == "add_user":
         username = request.form.get("new_username", "").strip()
         password = request.form.get("new_password", "").strip()
+        new_scope = request.form.get("new_scope", "main").strip()
+        if new_scope not in ("main", "maintenance"):
+            return render_template("no_permission.html"), 403
 
         if not username or not password:
             flash("اسم المستخدم وكلمة المرور مطلوبة", "warning")
@@ -6150,8 +6232,8 @@ def permissions_page():
 
         try:
             db.execute(
-                "INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, 0, ?)",
-                (username, generate_password_hash(password), datetime.now().isoformat()),
+                "INSERT INTO users (username, password_hash, is_admin, created_at, account_scope) VALUES (?, ?, 0, ?, ?)",
+                (username, generate_password_hash(password), datetime.now().isoformat(), new_scope),
             )
             db.commit()
 
@@ -6171,7 +6253,9 @@ def permissions_page():
 
     if request.method == "POST" and request.form.get("action") == "update_user":
         uid = int(request.form.get("uid", "0") or 0)
-
+        target = db.execute("SELECT account_scope FROM users WHERE id=?", (uid,)).fetchone()
+        if not target:
+            return "المستخدم غير موجود", 404
         new_pass = request.form.get("password", "").strip()
         if new_pass:
             db.execute(
@@ -6182,7 +6266,8 @@ def permissions_page():
         for k in PERM_KEYS:
             if k == 'important_links':
                 continue  # Global read-only access; not an assignable permission.
-            allowed = 1 if request.form.get(f"perm_{k}") == "on" else 0
+            allowed = (0 if target["account_scope"] == "maintenance"
+                       else 1 if request.form.get(f"perm_{k}") == "on" else 0)
             db.execute(
                 """
                 INSERT INTO permissions (user_id, perm_key, allowed)
@@ -6215,7 +6300,7 @@ def permissions_page():
         flash("تم حذف المستخدم", "info")
         return redirect(url_for("permissions_page"))
 
-    users = db.execute("SELECT id, username FROM users ORDER BY id ASC").fetchall()
+    users = db.execute("SELECT id, username, account_scope FROM users ORDER BY id ASC").fetchall()
     user_perms = {}
     for u in users:
         pr = db.execute(
