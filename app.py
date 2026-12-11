@@ -3507,7 +3507,7 @@ def _can_edit_accounting_day(day_date: str, perms: dict):
 
 
 DAILY_LINE_CATEGORIES = (
-    "inputs", "cash_returns", "debt", "payment", "tamara", "emkan",
+    "cash_sales", "inputs", "cash_returns", "debt", "payment", "tamara", "emkan",
     "petty", "mada", "bank_transfers", "cash_received",
 )
 
@@ -3522,19 +3522,23 @@ def _daily_v2_sums(lines):
     return sums
 
 
-def _daily_v2_totals(header, lines):
+def _daily_v2_totals(header, lines, kind=""):
     sums = _daily_v2_sums(lines)
     cash_start = _to_float(header["cash_start"]) if header else 0.0
     cash_end = _to_float(header["cash_end"]) if header else 0.0
     cash_received = sums["cash_received"]
+    # Cash sales are available only in the maintenance workshop (MAINT).
+    cash_sales = sums["cash_sales"] if kind == "MAINT" else 0.0
     mada = sums["mada"]
     bank_transfers = sums["bank_transfers"]
     tamara = sums["tamara"] + sums["emkan"]
     general = sums["debt"] - sums["payment"]
     total_in_enjaz = _to_float(header["total_in_enjaz"]) if header else 0.0
-    total_overall = (cash_end + cash_received + tamara + mada + bank_transfers
+    # Cash sales are an additive item like Mada; historical days retain their values.
+    total_overall = (cash_end + cash_received + tamara + cash_sales + mada + bank_transfers
                      + sums["inputs"] + general + sums["petty"] + sums["cash_returns"] - cash_start)
     return dict(inputs=sums["inputs"], cash_returns=sums["cash_returns"],
+                cash_sales=cash_sales,
                 tamara=tamara, general=general, petty=sums["petty"],
                 cash_start=cash_start, cash_end=cash_end,
                 cash_diff=cash_end-cash_start+cash_received,
@@ -3672,8 +3676,8 @@ def accounting_daily(kind):
         for category, description, amount_raw in zip(categories, descriptions, amounts):
             category = (category or "").strip()
             description = (description or "").strip()[:300]
-            if category not in DAILY_LINE_CATEGORIES:
-                flash("حالة العملية غير صحيحة.", "danger")
+            if category not in DAILY_LINE_CATEGORIES or (category == "cash_sales" and kind != "MAINT"):
+                flash("حالة العملية غير متاحة لهذا القسم.", "danger")
                 return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
             if not (description or (amount_raw or "").strip()):
                 continue
@@ -3820,8 +3824,9 @@ def accounting_daily(kind):
 
     totals["error"] = totals["total_overall"] - total_in_enjaz
     totals["cash_returns"] = 0.0
+    totals["cash_sales"] = 0.0  # Historical ledger days
     if is_v2:
-        totals = _daily_v2_totals(header, lines)
+        totals = _daily_v2_totals(header, lines, kind)
 
     return render_template(
         "accounting_daily.html",
@@ -4085,6 +4090,7 @@ def accounting_movements(kind):
     overall_cash_diff = 0.0
     overall_cash_received = 0.0
     overall_cash_returns = 0.0
+    overall_cash_sales = 0.0
     overall_mada = 0.0
     overall_bank_transfers = 0.0
     overall_total_in_enjaz = 0.0
@@ -4136,7 +4142,7 @@ def accounting_movements(kind):
             day_lines = db.execute(
                 "SELECT category, amount FROM daily_line_items WHERE header_id=?", (hid,)
             ).fetchall()
-            v2_totals = _daily_v2_totals(h, day_lines)
+            v2_totals = _daily_v2_totals(h, day_lines, kind)
 
         cash_start = _to_float(h["cash_start"], 0)
         cash_end = _to_float(h["cash_end"], 0)
@@ -4158,6 +4164,7 @@ def accounting_movements(kind):
         ) - cash_start
 
         cash_returns = 0.0
+        cash_sales = 0.0
         if is_v2:
             total_inputs = v2_totals["inputs"]
             total_tamara = v2_totals["tamara"]
@@ -4169,6 +4176,7 @@ def accounting_movements(kind):
             cash_diff = v2_totals["cash_diff"]
             total_overall = v2_totals["total_overall"]
             cash_returns = v2_totals["cash_returns"]
+            cash_sales = v2_totals["cash_sales"]
 
         err_val = total_overall - total_in_enjaz
 
@@ -4179,6 +4187,7 @@ def accounting_movements(kind):
             "cash_diff": cash_diff,
             "cash_received": cash_received,
             "cash_returns": cash_returns,
+            "cash_sales": cash_sales,
             "tamara": total_tamara,
             "mada": mada,
             "bank_transfers": bank_transfers,
@@ -4200,6 +4209,7 @@ def accounting_movements(kind):
         overall_cash_diff += cash_diff
         overall_cash_received += cash_received
         overall_cash_returns += cash_returns
+        overall_cash_sales += cash_sales
         overall_mada += mada
         overall_bank_transfers += bank_transfers
         overall_total_in_enjaz += total_in_enjaz
@@ -4208,6 +4218,7 @@ def accounting_movements(kind):
         overall_cash_end
         + overall_cash_received
         + overall_tamara
+        + overall_cash_sales
         + overall_mada
         + overall_bank_transfers
         + overall_inputs
@@ -4228,6 +4239,7 @@ def accounting_movements(kind):
         "cash_diff": overall_cash_diff,
         "cash_received": overall_cash_received,
         "cash_returns": overall_cash_returns,
+        "cash_sales": overall_cash_sales,
         "mada": overall_mada,
         "bank_transfers": overall_bank_transfers,
         "total_in_enjaz": overall_total_in_enjaz,

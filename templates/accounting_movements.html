@@ -137,6 +137,13 @@
           <div class="fs-5 fw-bold">{{ '%.2f'|format(overall.tamara) }}</div>
         </div>
 
+        {% if kind == 'MAINT' %}
+        <div class="totals-card p-3">
+          <div class="small text-muted">إجمالي المبيعات النقدية</div>
+          <div class="fs-5 fw-bold">{{ '%.2f'|format(overall.cash_sales) }}</div>
+        </div>
+        {% endif %}
+
         <div class="totals-card p-3">
           <div class="small text-muted">إجمالي مدفوعات الشبكة mada</div>
           <div class="fs-5 fw-bold">{{ '%.2f'|format(overall.mada) }}</div>
@@ -196,6 +203,7 @@
                 <th>فرق الصندوق</th>
                 <th>الكاش المستلم</th>
                 <th>مدفوعات تمارا وإمكان</th>
+                {% if kind == 'MAINT' %}<th>المبيعات النقدية</th>{% endif %}
                 <th>مدفوعات الشبكة mada</th>
                 <th>الحوالات البنكية</th>
                 <th>مشتريات نقدية</th>
@@ -212,7 +220,7 @@
             <tbody>
               {% if rows|length == 0 %}
               <tr>
-                <td colspan="17" class="text-center text-muted py-4">لا توجد بيانات ضمن هذه المدة</td>
+                <td colspan="{{ 18 if kind == 'MAINT' else 17 }}" class="text-center text-muted py-4">لا توجد بيانات ضمن هذه المدة</td>
               </tr>
               {% endif %}
 
@@ -233,6 +241,7 @@
                 <td>{{ '%.2f'|format(r.cash_diff or 0) }}</td>
                 <td>{{ '%.2f'|format(r.cash_received or 0) }}</td>
                 <td>{{ '%.2f'|format(r.tamara or 0) }}</td>
+                {% if kind == 'MAINT' %}<td>{{ '%.2f'|format(r.cash_sales or 0) }}</td>{% endif %}
                 <td>{{ '%.2f'|format(r.mada or 0) }}</td>
                 <td>{{ '%.2f'|format(r.bank_transfers or 0) }}</td>
                 <td>{{ '%.2f'|format(r.total_inputs or 0) }}</td>
@@ -290,6 +299,9 @@
               <div><div class="k">فرق الصندوق</div><div class="v">{{ '%.2f'|format(r.cash_diff or 0) }}</div></div>
               <div><div class="k">الكاش المستلم</div><div class="v">{{ '%.2f'|format(r.cash_received or 0) }}</div></div>
               <div><div class="k">تمارا وإمكان</div><div class="v">{{ '%.2f'|format(r.tamara or 0) }}</div></div>
+              {% if kind == 'MAINT' %}
+              <div><div class="k">المبيعات النقدية</div><div class="v">{{ '%.2f'|format(r.cash_sales or 0) }}</div></div>
+              {% endif %}
               <div><div class="k">مدفوعات mada</div><div class="v">{{ '%.2f'|format(r.mada or 0) }}</div></div>
               <div><div class="k">الحوالات البنكية</div><div class="v">{{ '%.2f'|format(r.bank_transfers or 0) }}</div></div>
               <div><div class="k">المرتجعات النقدية</div><div class="v">{{ '%.2f'|format(r.cash_returns or 0) }}</div></div>

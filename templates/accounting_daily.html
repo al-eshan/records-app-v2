@@ -133,8 +133,10 @@
                   <tr>
                     <td>
                       <select class="form-select form-select-sm daily-line-category" name="line_category">
-                        {% for key, label in [('inputs','المشتريات النقدية'),('cash_returns','المرتجعات النقدية'),('debt','الدين'),('payment','سداد الدين'),('tamara','تمارا'),('emkan','إمكان'),('petty','مصروفات نثرية'),('mada','مدفوعات الشبكة مدى'),('bank_transfers','الحوالات البنكية'),('cash_received','الكاش المستلم')] %}
+                        {% for key, label in [('cash_sales','المبيعات النقدية'),('inputs','المشتريات النقدية'),('cash_returns','المرتجعات النقدية'),('debt','الدين'),('payment','سداد الدين'),('tamara','تمارا'),('emkan','إمكان'),('petty','مصروفات نثرية'),('mada','مدفوعات الشبكة مدى'),('bank_transfers','الحوالات البنكية'),('cash_received','الكاش المستلم')] %}
+                          {% if kind == 'MAINT' or key != 'cash_sales' %}
                           <option value="{{ key }}" {% if r.category == key %}selected{% endif %}>{{ label }}</option>
+                          {% endif %}
                         {% endfor %}
                       </select>
                     </td>
@@ -178,6 +180,13 @@
             <div class="small text-muted">إجمالي مدفوعات تمارا وإمكان</div>
             <div class="fs-5 fw-bold" id="total-tamara">{{ '%.2f'|format(totals.tamara) }}</div>
           </div></div>
+
+          {% if kind == 'MAINT' %}
+          <div class="col-12 col-md-3"><div class="totals-card p-3">
+            <div class="small text-muted">إجمالي المبيعات النقدية</div>
+            <div class="fs-5 fw-bold" id="total-cash-sales">{{ '%.2f'|format(totals.cash_sales) }}</div>
+          </div></div>
+          {% endif %}
 
           <div class="col-12 col-md-3"><div class="totals-card p-3">
             <div class="small text-muted">إجمالي مدفوعات الشبكة mada</div>
@@ -274,6 +283,7 @@
 
 <script>
 const dailyKinds = [
+  {% if kind == 'MAINT' %}['cash_sales','المبيعات النقدية'],{% endif %}
   ['inputs','المشتريات النقدية'], ['cash_returns','المرتجعات النقدية'],
   ['debt','الدين'], ['payment','سداد الدين'], ['tamara','تمارا'],
   ['emkan','إمكان'], ['petty','مصروفات نثرية'],
@@ -282,7 +292,7 @@ const dailyKinds = [
 ];
 function toFloat(v){ const n = Number((v ?? '').toString().replace(/,/g,'')); return Number.isFinite(n)?n:0; }
 function setText(id, val){const el=document.getElementById(id);if(el)el.textContent=Number(val).toFixed(2);}
-function addDailyLine(category='inputs',description='',amount=''){
+function addDailyLine(category='{{ "cash_sales" if kind == "MAINT" else "inputs" }}',description='',amount=''){
   const tbody = document.getElementById('daily-lines-body');
   const tr = document.createElement('tr');
   const c = document.createElement('td'), d = document.createElement('td'), a = document.createElement('td');
@@ -308,12 +318,13 @@ function recalcTotals(){
   const tamara=sums.tamara+sums.emkan;
   const general=sums.debt-sums.payment;
   const cashDiff=cashEnd-cashStart+sums.cash_received;
-  const overall=cashEnd+sums.cash_received+tamara+sums.mada+sums.bank_transfers+sums.inputs+general+sums.petty+sums.cash_returns-cashStart;
+  const cashSales=sums.cash_sales || 0;
+  const overall=cashEnd+sums.cash_received+tamara+cashSales+sums.mada+sums.bank_transfers+sums.inputs+general+sums.petty+sums.cash_returns-cashStart;
   const error=overall-enjaz;
   const values={'total-inputs':sums.inputs,'total-cash-returns':sums.cash_returns,'total-tamara':tamara,
     'total-general':general,'total-petty':sums.petty,'total-cash-start':cashStart,
     'total-cash-end':cashEnd,'total-cash-diff':cashDiff,'total-cash-received':sums.cash_received,
-    'total-mada':sums.mada,'total-bank-transfers':sums.bank_transfers,
+    'total-cash-sales':cashSales,'total-mada':sums.mada,'total-bank-transfers':sums.bank_transfers,
     'total-overall':overall,'total-error':error};
   for(const [id,val] of Object.entries(values))setText(id,val);
   const el=document.getElementById('total-error');
