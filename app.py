@@ -3534,9 +3534,12 @@ def _daily_v2_totals(header, lines, kind=""):
     tamara = sums["tamara"] + sums["emkan"]
     general = sums["debt"] - sums["payment"]
     total_in_enjaz = _to_float(header["total_in_enjaz"]) if header else 0.0
-    # Cash sales are an additive item like Mada; historical days retain their values.
-    total_overall = (cash_end + cash_received + tamara + cash_sales + mada + bank_transfers
-                     + sums["inputs"] + general + sums["petty"] + sums["cash_returns"] - cash_start)
+    # For workshop accounting, beginning/ending cash are balance checks, not sales.
+    # Cash sales are entered explicitly; adding the cash drawer delta would
+    # otherwise count those sales twice. Spare-parts branches retain their formula.
+    drawer_delta = 0.0 if kind == "MAINT" else cash_end - cash_start
+    total_overall = (drawer_delta + cash_received + tamara + cash_sales + mada + bank_transfers
+                     + sums["inputs"] + general + sums["petty"] + sums["cash_returns"])
     return dict(inputs=sums["inputs"], cash_returns=sums["cash_returns"],
                 cash_sales=cash_sales,
                 tamara=tamara, general=general, petty=sums["petty"],
@@ -4234,6 +4237,10 @@ def accounting_movements(kind):
         + overall_petty
         + overall_cash_returns
     ) - overall_cash_start
+    if kind == "MAINT":
+        # Aggregate displayed day totals so the workshop report uses exactly
+        # the same cash-sales-only calculation (including mixed legacy days).
+        overall_total_overall = sum(row["total_overall"] for row in rows)
 
     overall_error = overall_total_overall - overall_total_in_enjaz
 

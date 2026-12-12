@@ -325,7 +325,9 @@ function recalcTotals(){
   const general=sums.debt-sums.payment;
   const cashDiff=cashEnd-cashStart+sums.cash_received;
   const cashSales=sums.cash_sales || 0;
-  const overall=cashEnd+sums.cash_received+tamara+cashSales+sums.mada+sums.bank_transfers+sums.inputs+general+sums.petty+sums.cash_returns-cashStart;
+  // Workshop cash drawer changes are not additional sales: prevent double counting.
+  const drawerDelta={{ '0' if kind == 'MAINT' else 'cashEnd-cashStart' }};
+  const overall=drawerDelta+sums.cash_received+tamara+cashSales+sums.mada+sums.bank_transfers+sums.inputs+general+sums.petty+sums.cash_returns;
   const error=overall-enjaz;
   const values={'total-inputs':sums.inputs,'total-cash-returns':sums.cash_returns,'total-tamara':tamara,
     'total-general':general,'total-petty':sums.petty,'total-cash-start':cashStart,
