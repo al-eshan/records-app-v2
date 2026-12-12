@@ -3660,7 +3660,15 @@ def accounting_daily(kind):
 
         cash_start = _to_float(request.form.get("cash_start"), 0)
         cash_end = _to_float(request.form.get("cash_end"), 0)
-        total_in_enjaz = _to_float(request.form.get("total_in_enjaz"), 0)
+        # MAINT does not use Enjaz reconciliation: preserve any stored value
+        # instead of replacing it with zero when the hidden input is absent.
+        if kind == "MAINT":
+            total_in_enjaz = (
+                _to_float(legacy_header["total_in_enjaz"], 0)
+                if legacy_header else 0.0
+            )
+        else:
+            total_in_enjaz = _to_float(request.form.get("total_in_enjaz"), 0)
         notes = (request.form.get("notes") or "").strip() or None
         categories = request.form.getlist("line_category")
         descriptions = request.form.getlist("line_description")
