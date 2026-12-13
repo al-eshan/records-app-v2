@@ -4,11 +4,13 @@
 <div class="page-tiles">
   <div class="page-titlebar d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div>
-      <h3>دفتر الديون {{ es }}</h3>
-      <span class="text-muted">إضافة العملاء ومتابعة المبالغ المستحقة</span>
+      <h3>متابعة الدين — {{ es }}</h3>
+      <span class="text-muted">جميع وظائف المتابعة السابقة: أرصدة العملاء والتحصيل وواتساب والتصدير.</span>
     </div>
 
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
+<a href="{{url_for('accounting_debts')}}" class="btn btn-outline-secondary">↩ دفتر الديون</a>
+<a href="{{url_for('debt_registration')}}" class="btn btn-primary">+ تسجيل جديد</a>
 <a href="{{url_for('debt_customer_index')}}" class="btn btn-outline-primary">🔎 بحث العملاء الموحد</a>
 {% if session.get('username') == 'adm-es' %}
 <a href="{{url_for('accounting_debts_trash')}}" class="btn btn-outline-danger">🗑️ محذوفات الديون</a>
@@ -23,9 +25,10 @@
     </div>
   </div>
 
+  {% if edit_row or (session.get('username') == 'adm-es' and request.args.get('legacy_add') == '1') %}
   <div class="tile-card mb-4">
     <h5 class="mb-3">
-      {% if edit_row %}تعديل العميل{% else %}إضافة عميل جديد{% endif %}
+      {% if edit_row %}تعديل فاتورة قديمة{% else %}إضافة استثنائية مباشرة من الإدارة{% endif %}
     </h5>
 
     <form method="post" class="row g-3">
@@ -120,6 +123,7 @@
       </div>
     </form>
   </div>
+  {% endif %}
 
   <div class="tile-card mb-4">
     <h5 class="mb-3">البحث</h5>

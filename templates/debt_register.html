@@ -1,0 +1,185 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-tiles">
+  <div class="page-titlebar d-flex justify-content-between align-items-center gap-2 flex-wrap">
+    <div>
+      <h3 class="m-0">تسجيل جديد — دفتر الديون</h3>
+      <span class="text-muted">أي دين أو سداد جديد ينتظر اعتماد الاستلام من الإدارة قبل ترحيله إلى المتابعة.</span>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('accounting_debts') }}">↩ دفتر الديون</a>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('accounting_debts_branch', es='ALL') }}">متابعة الدين</a>
+    </div>
+  </div>
+
+  <div class="tile-card mb-3">
+    <div class="d-flex gap-2 align-items-center justify-content-between flex-wrap mb-3">
+      <h5 class="m-0">{{ 'تعديل عملية معلقة' if edit_row else 'إضافة عملية جديدة' }}</h5>
+      <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-primary btn-sm" id="debtRegisterDebtButton" type="button">+ إضافة دين جديد</button>
+        <button class="btn btn-success btn-sm" id="debtRegisterPaymentButton" type="button">+ إضافة سداد دين جديد</button>
+      </div>
+    </div>
+    <form method="post" class="row g-3" id="debtRegisterForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="{{ 'edit' if edit_row else 'add' }}">
+      <input type="hidden" name="entry_id" value="{{ edit_row.id if edit_row else '' }}">
+      <input type="hidden" name="entry_type" id="debtRegisterKind" value="{{ edit_row.entry_type if edit_row else entry_type }}">
+      <div class="col-12 col-md-3">
+        <label for="regBranch" class="form-label">الفرع</label>
+        <select class="form-select" name="branch_es" id="regBranch" required>
+          {% for branch in branches %}
+          <option value="{{branch}}" {% if edit_row and edit_row.branch_es == branch %}selected{% endif %}>{{branch}}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-3 register-debt-only">
+        <label for="regDate" class="form-label">تاريخ الفاتورة</label>
+        <input type="date" class="form-control" name="invoice_date" id="regDate" value="{{ edit_row.invoice_date if edit_row and edit_row.entry_type == 'debt' else today }}" required>
+      </div>
+      <div class="col-12 col-md-3 register-debt-only">
+        <label for="regName" class="form-label">اسم العميل</label>
+        <input type="text" class="form-control" name="customer_name" id="regName" maxlength="150" value="{{edit_row.customer_name if edit_row and edit_row.entry_type == 'debt' else ''}}" required>
+      </div>
+      <div class="col-12 col-md-3 register-debt-only">
+        <label for="regMobile" class="form-label">رقم الجوال</label>
+        <input type="tel" class="form-control" name="mobile" id="regMobile" maxlength="40" inputmode="tel" value="{{edit_row.mobile if edit_row and edit_row.entry_type == 'debt' else ''}}" required>
+      </div>
+      <div class="col-12 register-payment-only" style="display:none">
+        <label for="regInvoice" class="form-label">اختيار فاتورة الدين للسداد</label>
+        <select class="form-select" name="target_debt_id" id="regInvoice">
+          <option value="">— اختر العميل والفاتورة —</option>
+          {% for debt in invoices %}
+          <option value="{{debt.id}}" data-es="{{debt.es}}" data-name="{{debt.customer_name|e}}" data-mobile="{{debt.mobile or ''}}" data-invoice="{{debt.invoice_total or 0}}" data-remaining="{{debt.remaining_amount or 0}}" {% if edit_row and edit_row.target_debt_id == debt.id %}selected{% endif %}>{{debt.es}} — {{debt.customer_name}} — {{debt.mobile or '-'}} — فاتورة #{{debt.id}} — المتبقي {{'%.2f'|format(debt.remaining_amount)}}</option>
+          {% endfor %}
+        </select>
+        <div class="form-text">اختر فاتورة محددة. لن يُرحّل السداد قبل اعتماد الإدارة، ولا يجوز أن يتجاوز المبلغ المتبقي.</div>
+      </div>
+      <div class="col-12 col-md-4 register-debt-only">
+        <label for="regInvoiceTotal" class="form-label">مبلغ الفاتورة</label>
+        <input type="number" step=".01" min=".01" class="form-control" name="invoice_total" id="regInvoiceTotal" value="{{'%.2f'|format(edit_row.invoice_total) if edit_row and edit_row.entry_type == 'debt' else ''}}" required>
+      </div>
+      <div class="col-12 col-md-4">
+        <label for="regAmount" class="form-label" id="regAmountLabel">المبلغ</label>
+        <input type="number" step=".01" min=".01" class="form-control" name="amount" id="regAmount" value="{{'%.2f'|format(edit_row.amount) if edit_row else ''}}" required>
+        <div class="form-text" id="regAmountHelp">في الدين الجديد: المبلغ المتبقي المطلوب تحصيله من الفاتورة.</div>
+      </div>
+      <div class="col-12 col-md-4 d-flex align-items-end gap-2">
+        <button class="btn btn-primary flex-grow-1" type="submit">{{'حفظ التعديل' if edit_row else 'تسجيل العملية بانتظار الإدارة'}}</button>
+        {% if edit_row %}<a class="btn btn-outline-secondary" href="{{url_for('debt_registration')}}">إلغاء</a>{% endif %}
+      </div>
+      <div class="col-12"><div class="alert alert-info mb-0 small">تسجيل الدين لا يضيفه لرصيد العملاء قبل الاعتماد. «المبلغ» في إضافة دين جديد يمثل المبلغ المتبقي، وإذا كانت الفاتورة أكبر منه يُسجل الفرق مسددًا سابقًا. وفي السداد، يمثل المبلغ الدفعة المستلمة.</div></div>
+    </form>
+  </div>
+
+  <div class="tile-card mb-3">
+    <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+      <h5 class="m-0">سجل التسجيل والسداد</h5>
+      <form method="get" class="d-flex align-items-center gap-2">
+        <label for="regFilterBranch" class="mb-0">الفرع</label>
+        <select name="branch" class="form-select form-select-sm" id="regFilterBranch" onchange="this.form.submit()">
+          <option value="ALL" {% if selected_branch == 'ALL' %}selected{% endif %}>جميع فروعك</option>
+          {% for branch in branches %}
+          <option value="{{branch}}" {% if selected_branch == branch %}selected{% endif %}>{{branch}}</option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-bordered table-striped align-middle text-center">
+        <thead>
+          <tr>
+            <th>رقم</th><th>العملية</th><th>اسم العميل</th><th>رقم الجوال</th>
+            <th>الفرع</th><th>مبلغ الفاتورة</th><th>المبلغ</th>
+            <th>الحالة</th><th>التسجيل</th><th>الإجراءات / استلام الإدارة</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in entries %}
+          <tr>
+            <td>{{row.id}}</td>
+            <td><span class="badge bg-{{'warning text-dark' if row.entry_type == 'debt' else 'info text-dark'}}">{{'دين جديد' if row.entry_type == 'debt' else 'سداد دين'}}</span></td>
+            <td>{{row.customer_name}}</td><td dir="ltr">{{row.mobile or '-'}}</td>
+            <td>{{row.branch_es}}</td>
+            <td>{{'%.2f'|format(row.invoice_total)}}</td>
+            <td><strong>{{'%.2f'|format(row.amount)}}</strong></td>
+            <td>
+              {% if row.status == 'approved' %}
+                <span class="badge bg-success">تم اعتماد الاستلام</span>
+                <div class="small mt-1">{{row.approved_by or '-'}} — {{row.approved_at or '-'}}</div>
+              {% else %}
+                <span class="badge bg-warning text-dark">بانتظار استلام الإدارة</span>
+              {% endif %}
+            </td>
+            <td><div>{{row.created_by}}</div><div class="text-muted small">{{row.created_at}}</div></td>
+            <td>
+              <div class="d-flex gap-1 justify-content-center flex-wrap">
+              {% if row.status == 'pending' %}
+                {% if is_manager or row.created_by == session.get('username') %}
+                <a class="btn btn-outline-primary btn-sm" href="{{url_for('debt_registration',edit_id=row.id)}}">تعديل</a>
+                {% endif %}
+                {% if is_manager %}
+                  <form method="post" class="d-inline" onsubmit="return confirm('اعتماد استلام العملية وترحيلها إلى دفتر الديون؟ لا يمكن تعديلها بعد الاعتماد.');">
+                    <input type="hidden" name="csrf_token" value="{{csrf_token}}">
+                    <input type="hidden" name="entry_id" value="{{row.id}}">
+                    <input type="hidden" name="action" value="approve">
+                    <button class="btn btn-success btn-sm">اعتماد استلام الإدارة</button>
+                  </form>
+                  <form method="post" class="d-inline" onsubmit="return confirm('حذف العملية غير المعتمدة نهائيًا؟');">
+                    <input type="hidden" name="csrf_token" value="{{csrf_token}}">
+                    <input type="hidden" name="entry_id" value="{{row.id}}">
+                    <input type="hidden" name="action" value="delete">
+                    <button class="btn btn-outline-danger btn-sm">حذف</button>
+                  </form>
+                {% endif %}
+              {% else %}
+                <a class="btn btn-outline-secondary btn-sm" href="{{url_for('accounting_debts_detail',es=row.branch_es,row_id=row.applied_debt_id)}}">عرض الدين المعتمد</a>
+              {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="10" class="text-muted py-4">لا توجد عمليات مسجلة لهذا الفرع حتى الآن.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="text-muted small mt-2">الحذف خاص بالإدارة وقبل الاعتماد فقط. العمليات المعتمدة محفوظة كسجل استلام ولا تُحذف حتى لا تختلف المبالغ عن متابعة الدين.</div>
+  </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded',function(){
+  const kind=document.getElementById('debtRegisterKind');
+  const branch=document.getElementById('regBranch');
+  const invoice=document.getElementById('regInvoice');
+  const invoiceTotal=document.getElementById('regInvoiceTotal');
+  const amount=document.getElementById('regAmount');
+  const name=document.getElementById('regName');
+  const mobile=document.getElementById('regMobile');
+  const invoiceDate=document.getElementById('regDate');
+  const label=document.getElementById('regAmountLabel');
+  const help=document.getElementById('regAmountHelp');
+  let previousInvoice='';
+  function refresh(){
+    const pay=kind.value==='payment';
+    for (const el of document.querySelectorAll('.register-debt-only')) el.style.display=pay?'none':'';
+    for (const el of document.querySelectorAll('.register-payment-only')) el.style.display=pay?'':'none';
+    invoice.required=pay;
+    for(const el of [invoiceTotal,name,mobile,invoiceDate]) el.required=!pay;
+    label.textContent=pay?'مبلغ السداد':'المبلغ (الدين المتبقي)';
+    help.textContent=pay?'المبلغ الذي سلّمه العميل لسداد الفاتورة المحددة.':'المبلغ المتبقي من إجمالي الفاتورة؛ لا يتجاوز قيمة الفاتورة.';
+    for(const option of invoice.options){if(!option.value)continue;option.hidden=!!option.dataset.es && option.dataset.es!==branch.value;}
+    if(pay){const option=invoice.selectedOptions[0];if(option && option.dataset.es!==branch.value)invoice.value='';}
+    document.getElementById('debtRegisterDebtButton').classList.toggle('active',!pay);
+    document.getElementById('debtRegisterPaymentButton').classList.toggle('active',pay);
+  }
+  function setKind(v){kind.value=v;refresh();}
+  document.getElementById('debtRegisterDebtButton').addEventListener('click',()=>setKind('debt'));
+  document.getElementById('debtRegisterPaymentButton').addEventListener('click',()=>setKind('payment'));
+  branch.addEventListener('change',refresh);
+  invoice.addEventListener('change',()=>{const opt=invoice.selectedOptions[0];if(opt?.dataset.es)branch.value=opt.dataset.es;refresh();});
+  invoiceTotal.addEventListener('input',()=>{if(!amount.value||amount.value===previousInvoice){amount.value=invoiceTotal.value;}previousInvoice=invoiceTotal.value;});
+  refresh();
+});
+</script>
+{% endblock %}

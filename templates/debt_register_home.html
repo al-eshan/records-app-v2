@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-tiles">
+  <div class="page-titlebar d-flex justify-content-between align-items-center gap-2 flex-wrap">
+    <div>
+      <h3 class="m-0">دفتر الديون</h3>
+      <span class="text-muted">التسجيل والاستلام منفصلان عن متابعة التحصيل، والبيانات محفوظة في قاعدة البرنامج نفسها.</span>
+    </div>
+    <a href="{{ url_for('accounting_home') }}" class="btn btn-outline-secondary btn-sm">↩ المحاسبة المالية</a>
+  </div>
+  <div class="tiles-grid">
+    <a class="tile-card tile-center" href="{{ url_for('debt_registration') }}">
+      <div style="font-size:2.2rem">📝</div>
+      <div class="tile-title">1 — تسجيل جديد</div>
+      <div class="tile-sub">إضافة دين جديد أو سداد دين، تعديل السجلات المعلقة واعتماد استلام الإدارة.</div>
+      <div class="mt-2 text-muted small">في انتظار الاستلام: <strong>{{ pending_count }}</strong></div>
+    </a>
+    <a class="tile-card tile-center" href="{{ url_for('accounting_debts_branch', es='ALL') }}">
+      <div style="font-size:2.2rem">📋</div>
+      <div class="tile-title">2 — متابعة الدين</div>
+      <div class="tile-sub">ملفات العملاء، الأرصدة والفواتير، واتساب التحصيل، رسائل التذكير وسجل المتابعات.</div>
+    </a>
+  </div>
+</div>
+{% endblock %}

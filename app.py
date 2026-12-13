@@ -4415,11 +4415,23 @@ def accounting_commitments_home():
 from urllib.parse import quote
 
 
-@app.route("/accounting/debts", methods=["GET", "POST"])
+@app.route("/accounting/debts", methods=["GET"])
 @login_required
-@permission_required("accounting_home")
 def accounting_debts():
-    return accounting_debts_branch("ALL")
+    """Two distinct workspaces: unapproved debt registration and old collections."""
+    branches = [
+        code for code in ("ES1", "ES2", "ES3")
+        if has_debt_permission(code) or session.get("username") == MASTER_USERNAME
+    ]
+    if not branches:
+        return render_template("no_permission.html"), 403
+    db = DEBT_REGISTER["setup"]()
+    placeholders = ",".join("?" for _ in branches)
+    pending_count = db.execute(
+        f"SELECT COUNT(*) FROM debt_register_entries WHERE status='pending' "
+        f"AND branch_es IN ({placeholders})", branches
+    ).fetchone()[0]
+    return render_template("debt_register_home.html", pending_count=pending_count)
 
 def normalize_sa_mobile_for_whatsapp(mobile):
     mobile = str(mobile or "").strip()
@@ -4524,6 +4536,10 @@ def accounting_debts_branch(es):
         remaining_amount = invoice_total - paid_amount
 
         if action == "add":
+            # Staff register debts via the pending/approval workflow.
+            # Retain the historical immediate-add flow for the owner only.
+            if session.get("username") != MASTER_USERNAME:
+                return render_template("no_permission.html"), 403
             if not customer_name:
                 flash("اسم العميل مطلوب", "danger")
             elif not (invoice_total > 0 and 0 <= paid_amount <= invoice_total):
@@ -4713,9 +4729,6 @@ def accounting_debts_branch(es):
                         if deleted != 1:
                             raise sqlite3.IntegrityError("Debt deleted concurrently: rollback archive")
                     flash(f"نُقل الدين رقم {row_id} إلى محذوفات الديون، ويمكن للإدارة استعادته.", "success")
-
-        if es == "ALL":
-            return redirect(url_for("accounting_debts"))
 
         return redirect(url_for("accounting_debts_branch", es=es))
 
@@ -6356,6 +6369,12 @@ install_debt_collection(app,get_db,ensure_debts_ledger_schema,
 from debt_customers_ext import install_customer_directory, normalized_name, normalized_phone, customer_matches
 DEBT_CUSTOMERS = install_customer_directory(app, get_db, ensure_debts_ledger_schema,
                                             has_debt_permission, MASTER_USERNAME)
+
+# Pending debt/payment entries and management receipt acceptance; preserves all
+# existing collection/customer/WhatsApp workflows under /accounting/debts/ALL.
+from debt_register_ext import install_debt_register
+DEBT_REGISTER = install_debt_register(app, get_db, ensure_debts_ledger_schema,
+                                     has_debt_permission, MASTER_USERNAME)
 
 
 # Professional manual-task board. Existing financial commitment tasks and other
