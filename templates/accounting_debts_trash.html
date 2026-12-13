@@ -3,11 +3,37 @@
 <div class="page-tiles" style="max-width:1250px;margin:auto">
   <div class="page-titlebar d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div><h3>🗑️ محذوفات دفتر الديون</h3>
-      <span class="text-muted">خاصة بالإدارة — أرشيف قابل للاستعادة، لا يشمل حذف ملف العميل</span></div>
+      <span class="text-muted">محذوفات العملاء والفواتير — يمكن استعادة الملف وجميع فواتيره الأصلية.</span></div>
     <a href="{{url_for('accounting_debts')}}" class="btn btn-secondary">العودة إلى دفتر الديون</a>
   </div>
+  <div class="tile-card mb-3">
+    <h5>محذوفات العملاء كاملة</h5>
+    <p class="small text-muted">حذف العميل ينقل جميع فواتيره من دفتر الديون النشط إلى أرشيف قابل للاستعادة. تبقى سجلات التواصل والتعديلات محفوظة.</p>
+    <div class="table-responsive"><table class="table table-bordered align-middle text-center">
+      <thead><tr><th>رقم الملف</th><th>اسم العميل</th><th>عدد الفواتير</th><th>إجمالي المستحق وقت الحذف</th><th>حُذف بواسطة</th><th>تاريخ الحذف</th><th>الإجراء</th></tr></thead>
+      <tbody>
+        {% for c in customer_archives %}
+        <tr>
+          <td>{{c.customer_id}}</td><td>{{c.customer_name}}</td><td>{{c.invoice_count}}</td>
+          <td>{{'%.2f'|format(c.remaining_total or 0)}} ريال</td>
+          <td>{{c.deleted_by}}</td><td>{{c.deleted_at}}</td>
+          <td>
+            <form method="post" action="{{url_for('debt_restore_customer',archive_id=c.id)}}"
+                  onsubmit="return confirm('استعادة العميل {{c.customer_name}} وجميع فواتيره وأرصده السابقة؟');">
+              <input type="hidden" name="debt_delete_token" value="{{session.get('_debt_delete_token','')}}">
+              <button type="submit" class="btn btn-sm btn-outline-success">استعادة العميل</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-muted text-center py-3">لا توجد ملفات عملاء محذوفة.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
   <div class="tile-card">
-    <p class="small text-muted">الحذف يزيل الدين المحدد من إجماليات الدفتر ويحفظ نسخة من تفاصيله الأصلية هنا، ولا يحذف بقية ديون العميل أو سجل مراسلاته.</p>
+    <h5>محذوفات الفواتير الفردية</h5>
+    <p class="small text-muted">الفواتير المحذوفة بشكل منفصل محفوظة هنا ويمكن استعادتها، ولا تُغيّر سجلات العملاء المحذوفين.</p>
     <div class="table-responsive">
       <table class="table table-bordered table-striped align-middle text-center">
         <thead><tr><th>رقم الدين</th><th>العميل</th><th>الفرع</th><th>الفاتورة</th><th>المتبقي</th><th>حُذف بواسطة</th><th>تاريخ الحذف</th><th>الإجراءات</th></tr></thead>

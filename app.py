@@ -4523,6 +4523,7 @@ def accounting_debts_branch(es):
         return redirect(url_for("home"))
 
     DEBT_CUSTOMERS['setup']()  # safe lazy migration, never merges existing debts automatically
+    DEBT_CUSTOMER_ARCHIVE['setup']()  # reversible customer removal; ensures hidden files stay hidden
     debt_delete_token()  # only for the master administrator
     action = (request.form.get("action") or "").strip()
 
@@ -4828,13 +4829,11 @@ def accounting_debts_branch(es):
     # customer overview. Do not rewrite legacy names, amounts or dates.
     customer_profiles = {
         int(c["id"]): c for c in db.execute(
-            "SELECT id,name,mobile FROM debt_customers WHERE merged_into_customer_id IS NULL"
+            """SELECT id,name,mobile FROM debt_customers
+               WHERE merged_into_customer_id IS NULL AND NOT EXISTS (
+                 SELECT 1 FROM debt_customer_archives a
+                 WHERE a.customer_id=debt_customers.id AND a.restored_at IS NULL)"""
         ).fetchall()
-    }
-    merge_counts = {
-        int(c["target_customer_id"]): int(c["count"])
-        for c in db.execute("""SELECT target_customer_id,COUNT(*) AS count
-            FROM debt_customer_merge_audit GROUP BY target_customer_id""").fetchall()
     }
     grouped = {}
     for item in rows:
@@ -4850,7 +4849,6 @@ def accounting_debts_branch(es):
                 "mobile": profile["mobile"] if profile else item["mobile"],
                 "items": [], "invoice": 0.0, "paid": 0.0,
                 "remaining": 0.0, "branches": set(),
-                "merge_count": merge_counts.get(cid, 0),
             }
         group = grouped[key]
         group["items"].append(item)
@@ -4871,7 +4869,7 @@ def accounting_debts_branch(es):
         grouped[cid] = {
             "customer_id": cid, "name": profile["name"], "mobile": profile["mobile"],
             "items": [], "invoice": 0.0, "paid": 0.0, "remaining": 0.0,
-            "branches": set(), "merge_count": merge_counts.get(cid, 0),
+            "branches": set(),
         }
 
     customer_groups = list(grouped.values())
@@ -4941,6 +4939,9 @@ def accounting_debts_trash():
     ensure_debts_ledger_schema(db)
     ensure_debt_deleted_archive(db)
     debt_delete_token()
+    DEBT_CUSTOMER_ARCHIVE['setup']()
+    customer_archives = db.execute("""SELECT * FROM debt_customer_archives
+          WHERE restored_at IS NULL ORDER BY id DESC LIMIT 500""").fetchall()
     deleted_rows = db.execute("""SELECT * FROM debt_deleted_archive
           WHERE restored_at IS NULL ORDER BY id DESC LIMIT 500""").fetchall()
     archived = []
@@ -4952,7 +4953,8 @@ def accounting_debts_trash():
         except (ValueError, TypeError):
             snapshot = {}
         archived.append({"archive": entry, "debt": snapshot})
-    return render_template("accounting_debts_trash.html", archived=archived)
+    return render_template("accounting_debts_trash.html", archived=archived,
+                           customer_archives=customer_archives)
 
 
 @app.route("/accounting/debts/trash/<int:archive_id>/restore", methods=["POST"])
@@ -4985,6 +4987,11 @@ def accounting_debts_restore(archive_id):
     restored_cols = [col for col in cols if col in snapshot]
     if not {"id", "es", "customer_name", "invoice_total", "paid_amount", "remaining_amount"}.issubset(restored_cols):
         flash("لا يمكن استعادة السجل؛ بعض أعمدة الدين الأساسية غير متاحة.", "danger")
+        return redirect(url_for("accounting_debts_trash"))
+    active_archive = db.execute("""SELECT 1 FROM debt_customer_archives
+        WHERE customer_id=? AND restored_at IS NULL""", (snapshot.get('customer_id'),)).fetchone()
+    if active_archive:
+        flash("استعد ملف العميل من محذوفات العملاء أولًا قبل استعادة فواتيره الفردية.", "danger")
         return redirect(url_for("accounting_debts_trash"))
     if db.execute("SELECT 1 FROM debts_ledger WHERE id=?", (entry["debt_id"],)).fetchone():
         flash("لا يمكن الاستعادة لأن رقم الدين مستخدم بالفعل في الدفتر.", "danger")
@@ -6433,6 +6440,11 @@ DEBT_REGISTER = install_debt_register(app, get_db, ensure_debts_ledger_schema,
 # Independent, administration-managed customer invoices and balance adjustments.
 from debt_admin_ext import install_debt_admin
 DEBT_ADMIN = install_debt_admin(app, get_db, ensure_debts_ledger_schema, MASTER_USERNAME)
+
+# Reversible administration-only removal and restoration of whole customer files.
+from debt_customer_archive_ext import install_customer_archive
+DEBT_CUSTOMER_ARCHIVE = install_customer_archive(app, get_db,
+                                                  ensure_debts_ledger_schema, MASTER_USERNAME)
 
 
 # Professional manual-task board. Existing financial commitment tasks and other

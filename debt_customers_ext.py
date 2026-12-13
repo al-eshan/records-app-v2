@@ -65,6 +65,23 @@ def ensure_customer_schema(db):
       performed_at TEXT DEFAULT (datetime('now')),
       note TEXT
     )''')
+    # A customer removed from the centralized overview is kept in place for
+    # history, but all active invoices are snapshotted in this reversible archive.
+    db.execute('''CREATE TABLE IF NOT EXISTS debt_customer_archives (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL,
+      customer_name TEXT NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      invoice_count INTEGER NOT NULL DEFAULT 0,
+      invoice_total REAL NOT NULL DEFAULT 0,
+      remaining_total REAL NOT NULL DEFAULT 0,
+      deleted_by TEXT NOT NULL,
+      deleted_at TEXT NOT NULL DEFAULT (datetime('now')),
+      restored_by TEXT,
+      restored_at TEXT
+    )''')
+    db.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_customer_archive_active
+      ON debt_customer_archives(customer_id) WHERE restored_at IS NULL''')
     db.execute('''CREATE TABLE IF NOT EXISTS debt_customer_override_audit (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       new_customer_id INTEGER NOT NULL,
@@ -101,8 +118,11 @@ def customer_matches(db, name, mobile, exclude_customer_id=None, limit=15):
     norm_name, norm_phone = normalized_name(name), normalized_phone(mobile)
     if not norm_name and not norm_phone:
         return []
-    rows = db.execute('''SELECT * FROM debt_customers
-        WHERE merged_into_customer_id IS NULL ORDER BY id''').fetchall()
+    rows = db.execute('''SELECT * FROM debt_customers c
+        WHERE c.merged_into_customer_id IS NULL
+          AND NOT EXISTS(SELECT 1 FROM debt_customer_archives a
+              WHERE a.customer_id=c.id AND a.restored_at IS NULL)
+        ORDER BY c.id''').fetchall()
     found = []
     for c in rows:
         if exclude_customer_id and c['id'] == exclude_customer_id:
@@ -184,8 +204,14 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
             if target_id==source_id or not target_id or not source_id or request.form.get('confirm_merge')!='yes':
                 flash('اختر سجلين مختلفين وأكد عملية الدمج.','danger')
                 return redirect(url_for('debt_customer_duplicates'))
-            a=db.execute('SELECT * FROM debt_customers WHERE id=? AND merged_into_customer_id IS NULL',(target_id,)).fetchone()
-            b=db.execute('SELECT * FROM debt_customers WHERE id=? AND merged_into_customer_id IS NULL',(source_id,)).fetchone()
+            a=db.execute('''SELECT * FROM debt_customers c
+                WHERE c.id=? AND c.merged_into_customer_id IS NULL
+                  AND NOT EXISTS(SELECT 1 FROM debt_customer_archives x
+                      WHERE x.customer_id=c.id AND x.restored_at IS NULL)''',(target_id,)).fetchone()
+            b=db.execute('''SELECT * FROM debt_customers c
+                WHERE c.id=? AND c.merged_into_customer_id IS NULL
+                  AND NOT EXISTS(SELECT 1 FROM debt_customer_archives x
+                      WHERE x.customer_id=c.id AND x.restored_at IS NULL)''',(source_id,)).fetchone()
             if not a or not b:
                 flash('أحد السجلين غير صالح أو تم دمجه مسبقًا.','danger')
                 return redirect(url_for('debt_customer_duplicates'))
@@ -227,7 +253,11 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
                     (request.form.get('note') or '').strip()[:300]))
             flash('تم دمج الملفين بنجاح. ستجد الديون كلها تحت ملف العميل الموحد، ولم يُحذف أي دين.','success')
             return redirect(url_for('debt_customer_profile',customer_id=target_id,merged='1'))
-        customers=db.execute('''SELECT * FROM debt_customers WHERE merged_into_customer_id IS NULL ORDER BY id DESC''').fetchall()
+        customers=db.execute('''SELECT * FROM debt_customers c
+            WHERE c.merged_into_customer_id IS NULL
+              AND NOT EXISTS(SELECT 1 FROM debt_customer_archives x
+                 WHERE x.customer_id=c.id AND x.restored_at IS NULL)
+            ORDER BY c.id DESC''').fetchall()
         groups={}
         for c in customers:
             keys=[]
@@ -275,8 +305,13 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
             customer=db.execute('SELECT * FROM debt_customers WHERE id=?',(customer_id,)).fetchone()
             if not customer:
                 return render_template('no_permission.html'),403
-        debts=db.execute('SELECT * FROM debts_ledger WHERE customer_id=? ORDER BY invoice_date DESC,id DESC',
-                         (customer_id,)).fetchall()
+        if db.execute('''SELECT 1 FROM debt_customer_archives
+                WHERE customer_id=? AND restored_at IS NULL''',(customer_id,)).fetchone():
+            return render_template('no_permission.html'),403
+        # Chronological order across ALL original branches: no separation by ES.
+        debts=db.execute('''SELECT * FROM debts_ledger WHERE customer_id=?
+            ORDER BY CASE WHEN invoice_date IS NULL OR invoice_date='' THEN 1 ELSE 0 END,
+                     invoice_date DESC,id DESC''', (customer_id,)).fetchall()
         visible=[r for r in debts if authorized(r['es'])]
         # Management can open a manually created profile before its first invoice.
         if not visible and not is_admin():
@@ -336,6 +371,8 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
              LEFT JOIN debts_ledger d ON d.customer_id=c.id
              AND d.es IN (''' + placeholders + ''')
              WHERE c.merged_into_customer_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM debt_customer_archives a
+                 WHERE a.customer_id=c.id AND a.restored_at IS NULL)
              GROUP BY c.id ORDER BY c.name LIMIT 3000'''
         all_customers=db.execute(query,allowed).fetchall()
         if q:

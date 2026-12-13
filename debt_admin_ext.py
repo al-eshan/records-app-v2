@@ -98,7 +98,10 @@ def install_debt_admin(app, get_db, ensure_ledger, master_username):
     def customer(db, customer_id):
         c = db.execute('SELECT * FROM debt_customers WHERE id=? AND merged_into_customer_id IS NULL',(customer_id,)).fetchone()
         if c is None:
-            raise ValueError('ملف العميل غير موجود، أو تم دمجه في ملف آخر.')
+            raise ValueError('ملف العميل غير موجود أو لم يعد نشطًا.')
+        if db.execute('''SELECT 1 FROM debt_customer_archives
+                WHERE customer_id=? AND restored_at IS NULL''',(customer_id,)).fetchone():
+            raise ValueError('العميل موجود في المحذوفات. استعد ملفه أولًا قبل تسجيل فواتير أو سداد.')
         return c
 
     def invoice(db, customer_id, invoice_id):
@@ -136,6 +139,13 @@ def install_debt_admin(app, get_db, ensure_ledger, master_username):
             matches=customer_matches(db,name,mobile,limit=100)
             if matches:
                 flash('يوجد ملف مشابه. راجع ملفات العملاء الحالية قبل إنشاء ملف جديد لمنع تكرار العميل.', 'danger')
+                return redirect(url_for('debt_admin_new_customer'))
+            archived_match=db.execute('''SELECT c.id FROM debt_customers c
+                JOIN debt_customer_archives a ON a.customer_id=c.id
+                WHERE a.restored_at IS NULL AND c.normalized_phone=?
+                LIMIT 1''',(normalized_phone(mobile),)).fetchone()
+            if archived_match:
+                flash('هذا الجوال مرتبط بعميل موجود في محذوفات العملاء. استعد ملفه أولًا لمنع تكرار الحساب.', 'danger')
                 return redirect(url_for('debt_admin_new_customer'))
             with db:
                 cid=create_customer(db,name,mobile,'')

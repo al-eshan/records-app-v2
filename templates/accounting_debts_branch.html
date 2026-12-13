@@ -9,7 +9,7 @@
       {% if session.get('username') == 'adm-es' %}
       <a href="{{url_for('debt_admin_new_customer')}}" class="btn btn-primary">+ ملف عميل جديد</a>
       <a href="{{url_for('export_database')}}" class="btn btn-outline-secondary">نسخة احتياطية DB</a>
-      <a href="{{url_for('accounting_debts_trash')}}" class="btn btn-outline-danger">محذوفات الفواتير</a>
+      <a href="{{url_for('accounting_debts_trash')}}" class="btn btn-outline-danger">محذوفات العملاء والفواتير</a>
       <a href="{{url_for('debt_customer_duplicates')}}" class="btn btn-outline-warning">مراجعة المكرر</a>
       <a href="{{url_for('debt_communication_settings')}}" class="btn btn-outline-warning">رقم واتساب التحصيل</a>
       {% endif %}
@@ -33,7 +33,7 @@
   <div class="tile-card">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
       <h5 class="mb-0">العملاء — ملف واحد لكل عميل</h5>
-      <span class="text-muted small">ملفات الفروع القديمة محفوظة، وتُعرض الفواتير منفصلة حسب تاريخها داخل الملف.</span>
+      <span class="text-muted small">جميع فواتير كل عميل مجمعة بملف واحد ومرتبة حسب تاريخ الفاتورة، دون تقسيمها إلى فروع.</span>
     </div>
     <div class="table-responsive">
       <table class="table table-bordered table-striped align-middle text-center">
@@ -44,9 +44,7 @@
           {% set decision = group.decision %}
           <tr>
             <td><strong>{{group.customer_id if group.customer_id else '-'}}</strong></td>
-            <td class="text-end"><strong>{{group.name}}</strong>
-              {% if group.merge_count %}<span class="small text-success">ملف مدمج</span>{% endif %}
-            </td>
+            <td class="text-end"><strong>{{group.name}}</strong></td>
             <td dir="ltr">{{group.mobile or '-'}}</td>
             <td><strong>{{'%.2f'|format(group.remaining)}} ريال</strong></td>
             <td>
@@ -71,6 +69,14 @@
                 {% endif %}
                 {% if group.customer_id %}
                   <a href="{{url_for('debt_customer_profile',customer_id=group.customer_id)}}" class="btn btn-outline-primary btn-sm">الفواتير والتفاصيل</a>
+                  {% if session.get('username') == 'adm-es' %}
+                  <form method="post" action="{{url_for('debt_archive_customer',customer_id=group.customer_id)}}" class="d-inline"
+                        onsubmit="return confirm('حذف العميل {{group.name}} وجميع فواتيره من الدفتر النشط؟ ستُحفظ نسخة قابلة للاستعادة من محذوفات العملاء.');">
+                    <input type="hidden" name="debt_delete_token" value="{{session.get('_debt_delete_token','')}}">
+                    <input type="hidden" name="confirm_delete" value="DELETE_CUSTOMER:{{group.customer_id}}">
+                    <button class="btn btn-outline-danger btn-sm" type="submit">حذف العميل</button>
+                  </form>
+                  {% endif %}
                 {% elif selected %}
                   <a href="{{url_for('accounting_debts_detail',es=selected.es,row_id=selected.id)}}" class="btn btn-outline-primary btn-sm">تفاصيل الدين</a>
                 {% endif %}
