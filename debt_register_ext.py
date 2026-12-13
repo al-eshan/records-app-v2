@@ -205,6 +205,10 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
             except (TypeError, ValueError):
                 entry_id = 0
             if action in ('add','edit'):
+                # Employees can only submit new requests. Only the master
+                # administrator may revise a pending amount, branch or client.
+                if action == 'edit' and not is_manager():
+                    return access_denied()
                 try:
                     data = form_record(db,request.form,branches)
                     if action == 'edit':
@@ -213,7 +217,7 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
                             raise ValueError('لا يمكن تعديل عملية معتمدة أو غير موجودة.')
                         if not authorized(original['branch_es']):
                             return access_denied()
-                        if not (is_manager() or original['created_by'] == session.get('username')):
+                        if not is_manager():
                             return access_denied()
                         with db:
                             count = db.execute('''UPDATE debt_register_entries SET
@@ -281,11 +285,12 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
         except (ValueError,TypeError):
             edit_id = 0
         if edit_id:
+            if not is_manager():
+                return access_denied()
             edit_row = db.execute('SELECT * FROM debt_register_entries WHERE id=? AND status=?',
                                    (edit_id,'pending')).fetchone()
-            if edit_row and (edit_row['branch_es'] not in branches or
-                     not (is_manager() or edit_row['created_by'] == session.get('username'))):
-                edit_row = None
+            if edit_row and (edit_row['branch_es'] not in branches or not is_manager()):
+                return access_denied()
         if selected_branch == 'ALL':
             entries = db.execute('SELECT * FROM debt_register_entries ORDER BY id DESC LIMIT 500').fetchall()
         else:

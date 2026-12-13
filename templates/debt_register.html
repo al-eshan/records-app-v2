@@ -4,7 +4,7 @@
   <div class="page-titlebar d-flex justify-content-between align-items-center gap-2 flex-wrap">
     <div>
       <h3 class="m-0">تسجيل جديد — دفتر الديون</h3>
-      <span class="text-muted">أي دين أو سداد جديد ينتظر اعتماد الاستلام من الإدارة قبل ترحيله إلى المتابعة.</span>
+      <span class="text-muted">الموظفون يسجلون الطلبات فقط، والإدارة تراجعها وتعدّلها وتعتمد ترحيلها إلى دفتر الديون.</span>
     </div>
     <div class="d-flex gap-2 flex-wrap">
       <a class="btn btn-secondary btn-sm" href="{{ url_for('accounting_debts') }}">↩ دفتر الديون</a>
@@ -115,7 +115,7 @@
             <td>
               <div class="d-flex gap-1 justify-content-center flex-wrap">
               {% if row.status == 'pending' %}
-                {% if is_manager or row.created_by == session.get('username') %}
+                {% if is_manager %}
                 <a class="btn btn-outline-primary btn-sm" href="{{url_for('debt_registration',edit_id=row.id)}}">تعديل</a>
                 {% endif %}
                 {% if is_manager %}
@@ -144,7 +144,7 @@
         </tbody>
       </table>
     </div>
-    <div class="text-muted small mt-2">الحذف خاص بالإدارة وقبل الاعتماد فقط. العمليات المعتمدة محفوظة كسجل استلام ولا تُحذف حتى لا تختلف المبالغ عن متابعة الدين.</div>
+    <div class="text-muted small mt-2">الموظفون يسجلون عمليات جديدة فقط. التعديل والحذف واعتماد الاستلام من صلاحيات الإدارة وحدها، والعمليات المعتمدة تبقى محفوظة في سجل الاستلام لضمان تطابق الأرصدة.</div>
   </div>
 </div>
 <script>

@@ -41,8 +41,8 @@
           <td>{{d.last_sent_at or '-'}}</td>
           <td><a href="{{url_for('debt_collection_case',es=d.es,debt_id=d.id)}}" class="btn btn-sm btn-info">المتابعة</a>
               <a href="{{url_for('accounting_debts_detail',es=d.es,row_id=d.id)}}" class="btn btn-sm btn-outline-primary">تفاصيل الدين</a>
-              <a href="{{url_for('accounting_debts_branch',es=d.es,edit_id=d.id)}}" class="btn btn-sm btn-outline-warning">تعديل</a>
               {% if is_admin %}
+              <a href="{{url_for('accounting_debts_branch',es=d.es,edit_id=d.id)}}" class="btn btn-sm btn-outline-warning">تعديل</a>
               <form method="post" action="{{url_for('accounting_debts_branch',es=d.es)}}" class="d-inline"
                     onsubmit="return confirm('حذف الدين رقم {{d.id}} فقط؟ سيبقى ملف العميل والديون الأخرى، ويمكن استعادة الدين من المحذوفات.');">
                 <input type="hidden" name="action" value="delete">

@@ -12,13 +12,13 @@
     <a class="tile-card tile-center" href="{{ url_for('debt_registration') }}">
       <div style="font-size:2.2rem">📝</div>
       <div class="tile-title">1 — تسجيل جديد</div>
-      <div class="tile-sub">إضافة دين جديد أو سداد دين، تعديل السجلات المعلقة واعتماد استلام الإدارة.</div>
+      <div class="tile-sub">الموظف يسجّل دينًا أو سدادًا جديدًا فقط؛ الإدارة وحدها تراجع وتعدّل وتعتمد الاستلام والترحيل.</div>
       <div class="mt-2 text-muted small">في انتظار الاستلام: <strong>{{ pending_count }}</strong></div>
     </a>
     <a class="tile-card tile-center" href="{{ url_for('accounting_debts_branch', es='ALL') }}">
       <div style="font-size:2.2rem">📋</div>
       <div class="tile-title">2 — متابعة الدين</div>
-      <div class="tile-sub">ملفات العملاء، الأرصدة والفواتير، واتساب التحصيل، رسائل التذكير وسجل المتابعات.</div>
+      <div class="tile-sub">الاطلاع على سجلات العملاء والأرصدة، ومتابعة التحصيل؛ تعديل مبالغ الديون والسداد للإدارة فقط.</div>
     </a>
   </div>
 </div>

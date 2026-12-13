@@ -4517,6 +4517,12 @@ def accounting_debts_branch(es):
     debt_delete_token()  # only for the master administrator
     action = (request.form.get("action") or "").strip()
 
+    # Debt ledger is read-only to staff (including direct POST requests).
+    # Only management may add, edit or remove accepted debt records.
+    # Staff use /accounting/debts/register to submit pending entries.
+    if request.method == "POST" and session.get("username") != MASTER_USERNAME:
+        return render_template("no_permission.html"), 403
+
     if request.method == "POST":
         invoice_date = (request.form.get("invoice_date") or "").strip()
         customer_name = (request.form.get("customer_name") or "").strip()
@@ -4857,6 +4863,8 @@ def accounting_debts_branch(es):
     edit_id = (request.args.get("edit_id") or "").strip()
 
     if edit_id:
+        if session.get("username") != MASTER_USERNAME:
+            return render_template("no_permission.html"), 403
         edit_row = db.execute("""
             SELECT *
             FROM debts_ledger
