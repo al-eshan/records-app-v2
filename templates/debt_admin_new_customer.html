@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-tiles" style="max-width:860px;margin:auto">
+  <div class="page-titlebar d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h3>إنشاء ملف عميل جديد — الإدارة</h3><a class="btn btn-secondary" href="{{url_for('accounting_debts_branch',es='ALL')}}">رجوع</a>
+  </div>
+  <div class="tile-card"><p class="text-muted">يتم إنشاء ملف عميل مستقل برقم ملف تلقائي، دون إضافة أي مبلغ مستحق. تُضاف الفواتير لاحقًا من داخل الملف.</p>
+    <form method="post" class="row g-3">
+      <input type="hidden" name="csrf_token" value="{{csrf_token}}">
+      <div class="col-md-6"><label class="form-label">اسم العميل</label><input name="name" class="form-control" required maxlength="150"></div>
+      <div class="col-md-6"><label class="form-label">رقم الجوال</label><input name="mobile" type="tel" class="form-control" required maxlength="40"></div>
+      <div class="col-12"><button class="btn btn-primary">إنشاء ملف العميل</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

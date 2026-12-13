@@ -1,0 +1,16 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>بلاغ {{row.invoice_no or row.id}} — آل عِشان</title>
+<style>body{font-family:Tahoma,Arial,sans-serif;max-width:730px;margin:35px auto;padding:25px;color:#222}header{border-bottom:2px solid #111;padding-bottom:18px}h2{margin-bottom:6px}table{width:100%;border-collapse:collapse;margin:20px 0}td,th{border:1px solid #aaa;padding:12px;text-align:right}th{background:#eee;width:36%}footer{font-size:12px;margin-top:28px;color:#555}.btn{padding:8px 14px;border:1px solid #333;background:#fff;cursor:pointer}@media print{.no-print{display:none}body{margin:0;max-width:none;padding:0}}</style></head>
+<body><header><h2>مؤسسة آل عِشان — تسجيل بلاغ دين / سداد</h2>
+<div>بلاغ داخلي مقدم للإدارة — ليس فاتورة ضريبية ولا إثبات اعتماد مالي</div></header>
+<table><tr><th>العملية</th><td>{{'دين جديد' if row.entry_type=='debt' else 'سداد دين'}}</td></tr>
+<tr><th>اسم العميل</th><td>{{row.customer_name}}</td></tr>
+<tr><th>رقم الجوال</th><td dir="ltr">{{row.mobile}}</td></tr>
+<tr><th>رقم الفاتورة</th><td>{{row.invoice_no or 'غير مسجل'}}</td></tr>
+<tr><th>المبلغ</th><td>{{'%.2f'|format(row.amount)}} ريال</td></tr>
+<tr><th>الفرع</th><td>{{row.branch_es}}</td></tr>
+<tr><th>الحالة</th><td>{{'استلمته الإدارة' if row.status=='approved' else 'بانتظار استلام الإدارة'}}</td></tr>
+<tr><th>سجل بواسطة</th><td>{{row.created_by}} — {{row.created_at}}</td></tr>
+{% if row.approved_at %}<tr><th>اعتماد الاستلام</th><td>{{row.approved_by}} — {{row.approved_at}}</td></tr>{% endif %}
+</table><footer>لا يُضاف هذا البلاغ إلى الأرصدة تلقائيًا. يُعتد بالأرصدة المدخلة يدويًا من الإدارة في متابعة الدين فقط.</footer>
+<p class="no-print"><button class="btn" onclick="window.print()">طباعة البلاغ</button></p></body></html>

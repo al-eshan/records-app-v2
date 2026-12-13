@@ -4450,8 +4450,8 @@ def build_debt_whatsapp_message(customer_name, remaining_amount, breakdown=None)
         f"عميلنا العزيز {customer_name}،",
         f"نود إشعاركم بوجود مبلغ مستحق عليكم قدره {remaining_amount:.2f} ريال.",
     ]
-    if breakdown and len(breakdown) > 1:
-        lines += ["", "تفاصيل المبالغ حسب الفروع:"]
+    if breakdown:
+        lines += ["", "تفاصيل الفواتير المستحقة حسب تاريخ الفاتورة:"]
         for code, amount in breakdown:
             lines.append(f"{code}: {amount:.2f} ريال")
     lines += [
@@ -4494,7 +4494,7 @@ def can_view_debt_permission(es):
     """
     if not session.get("logged_in") or session.get("account_scope") == "maintenance":
         return False
-    if es not in ("ALL", "ES1", "ES2", "ES3"):
+    if es not in ("ALL", "ES1", "ES2", "ES3", "ADM"):
         return False
     return session.get("username") == MASTER_USERNAME or bool(has_debt_permission("ALL"))
 
@@ -4514,7 +4514,7 @@ def accounting_debts_branch(es):
     ensure_debts_ledger_schema(db)
 
     es = (es or "").strip().upper()
-    if es not in ["ALL", "ES1", "ES2", "ES3"]:
+    if es not in ["ALL", "ES1", "ES2", "ES3", "ADM"]:
         flash("الفرع غير صحيح", "danger")
         return redirect(url_for("accounting_home"))
 
@@ -4789,7 +4789,7 @@ def accounting_debts_branch(es):
     debt_message_decisions = {
         int(r['id']): (
             debt_message_decision(r, policy_by_customer.get(int(r['customer_id'] or 0)))
-            if has_debt_permission(r['es']) else {
+            if (session.get("username") == MASTER_USERNAME or has_debt_permission(r['es'])) else {
                 'can_send': False, 'tone': 'secondary',
                 'label': 'عرض فقط — المراسلة غير مصرح بها لهذا الفرع'
             }
@@ -4858,17 +4858,37 @@ def accounting_debts_branch(es):
         group["paid"] += float(item["paid_amount"] or 0)
         group["remaining"] += float(item["remaining_amount"] or 0)
         group["branches"].add(item["es"])
+    # Show manually created customer files even before their first invoice.
+    for cid, profile in customer_profiles.items():
+        if cid in grouped:
+            continue
+        if q:
+            term = normalized_name(q)
+            digits = "".join(ch for ch in q if ch.isdigit())
+            if not ((term and term in normalized_name(profile["name"])) or
+                    (digits and digits in "".join(ch for ch in (profile["mobile"] or "") if ch.isdigit()))):
+                continue
+        grouped[cid] = {
+            "customer_id": cid, "name": profile["name"], "mobile": profile["mobile"],
+            "items": [], "invoice": 0.0, "paid": 0.0, "remaining": 0.0,
+            "branches": set(), "merge_count": merge_counts.get(cid, 0),
+        }
+
     customer_groups = list(grouped.values())
     for group in customer_groups:
         group["branches"] = ", ".join(sorted(group["branches"]))
         group["debt_count"] = len(group["items"])
+        if not group["items"]:
+            group["representative"] = None
+            group["decision"] = None
+            continue
         # Prefer an invoice from a branch authorized for follow-up actions;
         # customer balances still show ALL three branches in this read view.
         group["representative"] = next(
             (item for item in group["items"]
-             if has_debt_permission(item["es"]) and float(item["remaining_amount"] or 0) > 0),
+             if (session.get("username") == MASTER_USERNAME or has_debt_permission(item["es"])) and float(item["remaining_amount"] or 0) > 0),
             next(
-                (item for item in group["items"] if has_debt_permission(item["es"])),
+                (item for item in group["items"] if session.get("username") == MASTER_USERNAME or has_debt_permission(item["es"])),
                 next(
                     (item for item in group["items"] if float(item["remaining_amount"] or 0) > 0),
                     group["items"][0],
@@ -4902,7 +4922,8 @@ def accounting_debts_branch(es):
         edit_row=edit_row,
         debt_message_decisions=debt_message_decisions,
         followup_branches={
-            code: bool(has_debt_permission(code)) for code in ("ES1", "ES2", "ES3")
+            code: (session.get("username") == MASTER_USERNAME or bool(has_debt_permission(code)))
+            for code in ("ES1", "ES2", "ES3", "ADM")
         },
         customer_groups=customer_groups,
         total_invoice=total_invoice,
@@ -4987,7 +5008,7 @@ def accounting_debts_detail(es, row_id):
     ensure_debts_ledger_schema(db)
 
     es = (es or "").strip().upper()
-    if es not in ["ALL", "ES1", "ES2", "ES3"]:
+    if es not in ["ALL", "ES1", "ES2", "ES3", "ADM"]:
         flash("الفرع غير صحيح", "danger")
         return redirect(url_for("accounting_home"))
 
@@ -5016,7 +5037,7 @@ def accounting_debts_export(es):
     ensure_debts_ledger_schema(db)
 
     es = (es or "").strip().upper()
-    if es not in ["ALL", "ES1", "ES2", "ES3"]:
+    if es not in ["ALL", "ES1", "ES2", "ES3", "ADM"]:
         flash("الفرع غير صحيح", "danger")
         return redirect(url_for("accounting_home"))
 
@@ -6408,6 +6429,10 @@ DEBT_CUSTOMERS = install_customer_directory(app, get_db, ensure_debts_ledger_sch
 from debt_register_ext import install_debt_register
 DEBT_REGISTER = install_debt_register(app, get_db, ensure_debts_ledger_schema,
                                      has_debt_permission, MASTER_USERNAME)
+
+# Independent, administration-managed customer invoices and balance adjustments.
+from debt_admin_ext import install_debt_admin
+DEBT_ADMIN = install_debt_admin(app, get_db, ensure_debts_ledger_schema, MASTER_USERNAME)
 
 
 # Professional manual-task board. Existing financial commitment tasks and other

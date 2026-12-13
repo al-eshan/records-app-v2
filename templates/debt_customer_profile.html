@@ -1,80 +1,122 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
 {% block content %}
-<div class="page-tiles" style="max-width:1150px;margin:auto">
+<div class="page-tiles" style="max-width:1250px;margin:auto">
   <div class="page-titlebar d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <div>
-      <h3>تفاصيل ديون العميل — {{customer.name}}</h3>
-      <span class="text-muted">رقم الجوال: {{customer.mobile or '-'}} | عدد الديون الظاهرة: {{debts|length}}</span>
-    </div>
-    <div class="d-flex gap-2 flex-wrap">
-      <a href="{{url_for('debt_customer_index')}}" class="btn btn-outline-primary">بحث العملاء</a>
-      <a href="{{url_for('accounting_debts')}}" class="btn btn-secondary">دفتر الديون</a>
-      {% if is_admin %}<a href="{{url_for('debt_customer_duplicates')}}" class="btn btn-outline-warning">سجل الدمج</a>
-      <a href="{{url_for('accounting_debts_trash')}}" class="btn btn-outline-danger">🗑️ محذوفات الديون</a>{% endif %}
+    <div><h3 class="m-0">ملف العميل #{{customer.id}} — {{customer.name}}</h3>
+      <span class="text-muted">رقم الجوال: {{customer.mobile or '-'}} | الفواتير مستقلة ومحفوظة بتاريخها، بما فيها فواتير الفروع السابقة.</span></div>
+    <div class="d-flex gap-2 flex-wrap"><a class="btn btn-outline-primary" href="{{url_for('debt_customer_index')}}">بحث العملاء</a>
+      <a class="btn btn-secondary" href="{{url_for('accounting_debts_branch',es='ALL')}}">متابعة الدين</a>
+      {% if is_admin %}<a class="btn btn-outline-danger" href="{{url_for('accounting_debts_trash')}}">محذوفات الفواتير</a>{% endif %}
     </div>
   </div>
-  {% if merged %}
-    <div class="alert alert-success"><strong>✓ تم الدمج بنجاح:</strong> أصبح العميل في ملف واحد، وتم ربط جميع سجلات الديون دون حذفها. تظهر العمليات منفصلة أدناه.</div>
-  {% endif %}
-  {% if aliases|length or merges|length %}
-    <div class="alert alert-info">
-      <strong>✓ ملف عميل مدمج ومعتمد</strong> — الملفات التاريخية المرتبطة: {{aliases|length}} | عمليات الدمج المسجلة: {{merges|length}}.
-      أسماء العملاء السابقة تظل ظاهرة في سجلات الديون لأغراض المراجعة ولا تعني وجود عميل مستقل جديد.
-    </div>
-  {% endif %}
+  {% if merged %}<div class="alert alert-success">تم دمج ملفات العميل بنجاح مع الاحتفاظ بكل الفواتير والسجلات السابقة.</div>{% endif %}
   <div class="row g-3 mb-3">
-    <div class="col-md-4"><div class="tile-card"><strong>إجمالي الديون</strong><div>{{'%.2f'|format(totals.invoice)}} ريال</div></div></div>
-    <div class="col-md-4"><div class="tile-card"><strong>إجمالي المسدد</strong><div>{{'%.2f'|format(totals.paid)}} ريال</div></div></div>
-    <div class="col-md-4"><div class="tile-card"><strong>إجمالي المتبقي</strong><div>{{'%.2f'|format(totals.remaining)}} ريال</div></div></div>
+    <div class="col-md-4"><div class="tile-card"><div class="small text-muted">إجمالي مبالغ الفواتير</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.invoice)}} ريال</div></div></div>
+    <div class="col-md-4"><div class="tile-card"><div class="small text-muted">إجمالي المسدد سابقًا</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.paid)}} ريال</div></div></div>
+    <div class="col-md-4"><div class="tile-card"><div class="small text-muted">إجمالي الفواتير المستحقة</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.remaining)}} ريال</div></div></div>
   </div>
+  {% if is_admin %}
   <div class="tile-card mb-3">
-    <h5>الفواتير والديون التفصيلية</h5>
-    <p class="small text-muted">كل دين محفوظ بشكل مستقل مع مبالغ الفواتير والسداد، بما فيها سجلات الفروع المرتبطة بعد الدمج. العرض يخضع لصلاحياتك.</p>
-    <div class="table-responsive"><table class="table table-bordered align-middle text-center">
-      <thead><tr><th>رقم الدين</th><th>التاريخ</th><th>الفرع</th><th>الاسم عند تسجيل الفاتورة</th><th>الجوال وقت الفاتورة</th><th>إجمالي الفاتورة</th><th>المسدد</th><th>المتبقي</th><th>آخر إرسال مسجل</th><th>الإجراءات</th></tr></thead>
-      <tbody>{% for d in debts %}
-        <tr><td>{{d.id}}</td><td>{{d.invoice_date or '-'}}</td><td>{{d.es}}</td>
-          <td>{{d.customer_name}}</td><td>{{d.mobile or '-'}}</td>
-          <td>{{'%.2f'|format(d.invoice_total or 0)}}</td>
-          <td>{{'%.2f'|format(d.paid_amount or 0)}}</td>
-          <td>{{'%.2f'|format(d.remaining_amount or 0)}}</td>
-          <td>{{d.last_sent_at or '-'}}</td>
-          <td><a href="{{url_for('debt_collection_case',es=d.es,debt_id=d.id)}}" class="btn btn-sm btn-info">المتابعة</a>
-              <a href="{{url_for('accounting_debts_detail',es=d.es,row_id=d.id)}}" class="btn btn-sm btn-outline-primary">تفاصيل الدين</a>
-              {% if is_admin %}
-              <a href="{{url_for('accounting_debts_branch',es=d.es,edit_id=d.id)}}" class="btn btn-sm btn-outline-warning">تعديل</a>
-              <form method="post" action="{{url_for('accounting_debts_branch',es=d.es)}}" class="d-inline"
-                    onsubmit="return confirm('حذف الدين رقم {{d.id}} فقط؟ سيبقى ملف العميل والديون الأخرى، ويمكن استعادة الدين من المحذوفات.');">
-                <input type="hidden" name="action" value="delete">
-                <input type="hidden" name="id" value="{{d.id}}">
-                <input type="hidden" name="branch_es" value="{{d.es}}">
-                <input type="hidden" name="debt_delete_token" value="{{session.get('_debt_delete_token','')}}">
-                <input type="hidden" name="confirm_delete" value="DELETE:{{d.id}}">
-                <button type="submit" class="btn btn-sm btn-outline-danger">🗑️ حذف الدين</button>
-              </form>
-              {% endif %}
-              </td></tr>
-      {% else %}<tr><td colspan="10">لا توجد ديون ضمن صلاحياتك</td></tr>{% endfor %}
-      </tbody></table></div>
+    <h5>+ إضافة فاتورة يدويًا — الإدارة</h5>
+    <form method="post" action="{{url_for('debt_admin_add_invoice',customer_id=customer.id)}}" class="row g-2 align-items-end">
+      <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
+      <div class="col-md-4"><label class="form-label">رقم الفاتورة</label><input class="form-control" name="invoice_no" maxlength="80" required></div>
+      <div class="col-md-4"><label class="form-label">تاريخ الفاتورة</label><input type="date" class="form-control" name="invoice_date" required></div>
+      <div class="col-md-3"><label class="form-label">مبلغ الفاتورة</label><input type="number" step=".01" min=".01" name="amount" class="form-control" required></div>
+      <div class="col-md-1 d-grid"><button class="btn btn-primary">إضافة</button></div>
+    </form><p class="small text-muted mb-0 mt-2">لا ترتبط هذه العملية ببلاغات الموظفين؛ الإدارة تُدخل الفاتورة بنفسها وتحدد تاريخها الصحيح.</p>
   </div>
+  {% endif %}
+  <div class="tile-card mb-3">
+    <h5 class="mb-3">تفاصيل جميع الفواتير</h5>
+    <div class="table-responsive"><table class="table table-bordered align-middle text-center">
+      <thead><tr><th>رقم الفاتورة</th><th>تاريخ الفاتورة</th><th>المصدر</th><th>مبلغ الفاتورة</th><th>المسدد</th><th>المستحق</th><th>التواصل والإجراءات</th></tr></thead>
+      <tbody>
+        {% for row in debts %}
+          <tr><td><strong>{{row.invoice_no or 'قديم — بدون رقم'}}</strong>
+             {% if not row.invoice_no %}<div class="text-muted small">السجل القديم #{{row.id}}</div>{% endif %}</td>
+             <td>{{row.invoice_date or 'غير مدون'}}</td>
+             <td>{{'الإدارة' if row.es=='ADM' else row.es}}</td>
+             <td>{{'%.2f'|format(row.invoice_total or 0)}}</td>
+             <td>{{'%.2f'|format(row.paid_amount or 0)}}</td>
+             <td><strong>{{'%.2f'|format(row.remaining_amount or 0)}}</strong></td>
+             <td>
+               <div class="d-flex flex-wrap gap-1 justify-content-center">
+                 {% if is_admin or row.es in ('ES1','ES2','ES3') and session.perms.get('debts_' + row.es|lower) %}
+                 <a class="btn btn-sm btn-outline-info" href="{{url_for('debt_collection_case',es=row.es,debt_id=row.id)}}">المراسلات والمتابعة</a>
+                 {% endif %}
+                 <a class="btn btn-sm btn-outline-secondary" href="{{url_for('accounting_debts_detail',es=row.es,row_id=row.id)}}">تفاصيل</a>
+               </div>
+               {% if is_admin %}
+               <details class="text-end mt-2"><summary class="small" style="cursor:pointer">تعديل الفاتورة والمبلغ</summary>
+               <div class="border rounded p-2 mt-2">
+                 <form method="post" action="{{url_for('debt_admin_edit_invoice',customer_id=customer.id,invoice_id=row.id)}}" class="mb-2">
+                   <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
+                   <label class="form-label small">رقم الفاتورة</label><input class="form-control form-control-sm mb-1" name="invoice_no" required maxlength="80" value="{{row.invoice_no or ''}}">
+                   <label class="form-label small">تاريخ الفاتورة</label><input type="date" class="form-control form-control-sm mb-1" name="invoice_date" required value="{{row.invoice_date or ''}}">
+                   <button class="btn btn-sm btn-outline-primary">حفظ رقم وتاريخ الفاتورة</button>
+                 </form>
+                 <form method="post" action="{{url_for('debt_admin_adjust_invoice',customer_id=customer.id,invoice_id=row.id)}}" class="mb-2">
+                   <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
+                   <label class="form-label small">المبلغ المراد إضافته أو حذفه</label>
+                   <input name="amount" type="number" min=".01" step=".01" class="form-control form-control-sm mb-1" required>
+                   <input name="note" class="form-control form-control-sm mb-1" maxlength="300" placeholder="سبب التعديل (اختياري)">
+                   <div class="d-flex gap-1 flex-wrap"><button class="btn btn-success btn-sm" name="operation" value="increase">+ إضافة مبلغ</button>
+                   <button class="btn btn-outline-warning btn-sm" name="operation" value="decrease">− حذف مبلغ</button></div>
+                 </form>
+                 <form method="post" action="{{url_for('debt_admin_payment',customer_id=customer.id,invoice_id=row.id)}}" class="mb-2 border-top pt-2">
+                   <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
+                   <label class="form-label small">سداد العميل (لا يغير مبلغ الفاتورة الأصلية)</label>
+                   <input name="amount" type="number" min=".01" step=".01" class="form-control form-control-sm mb-1" required>
+                   <input name="note" class="form-control form-control-sm mb-1" maxlength="300" placeholder="مرجع السداد (اختياري)">
+                   <div class="d-flex flex-wrap gap-1">
+                     <button class="btn btn-info btn-sm" name="operation" value="payment">تسجيل سداد</button>
+                     <button class="btn btn-outline-secondary btn-sm" name="operation" value="reversal">تصحيح سداد سابق</button>
+                   </div>
+                 </form>
+                 <form method="post" action="{{url_for('debt_admin_delete_invoice',customer_id=customer.id,invoice_id=row.id)}}" onsubmit="return confirm('حذف الفاتورة المحددة وإرسالها إلى الأرشيف القابل للاستعادة؟');">
+                   <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
+                   <input type="hidden" name="confirm_delete" value="DELETE:{{row.id}}">
+                   <button class="btn btn-outline-danger btn-sm">حذف الفاتورة كاملة</button>
+                 </form>
+               </div></details>
+               {% endif %}
+             </td>
+          </tr>
+        {% else %}<tr><td colspan="7" class="text-muted py-4">لم تُدخل الإدارة فواتير لهذا العميل بعد.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% if is_admin and invoice_history %}
+  <div class="tile-card mb-3"><h5>سجل إضافات وخصومات المبالغ</h5>
+  <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
+    <thead><tr><th>التاريخ</th><th>الفاتورة (معرّف داخلي)</th><th>العملية</th><th>المبلغ</th><th>المستحق قبل</th><th>المستحق بعد</th><th>المسؤول</th></tr></thead>
+    <tbody>{% for h in invoice_history %}<tr>
+      <td>{{h.created_at}}</td><td>{{h.debt_id}}</td>
+      <td>{{'إضافة' if h.action=='increase' else 'خصم'}}</td>
+      <td>{{'%.2f'|format(h.amount)}}</td><td>{{'%.2f'|format(h.old_remaining)}}</td>
+      <td>{{'%.2f'|format(h.new_remaining)}}</td><td>{{h.performed_by}}</td>
+    </tr>{% endfor %}</tbody></table></div></div>
+  {% endif %}
+  {% if is_admin and payment_history %}
+  <div class="tile-card mb-3"><h5>سجل السداد وتصحيحاته</h5>
+    <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
+      <thead><tr><th>التاريخ</th><th>الفاتورة (معرّف داخلي)</th><th>العملية</th><th>المبلغ</th><th>المسدد قبل</th><th>المسدد بعد</th><th>المستحق بعد</th><th>المسؤول</th></tr></thead>
+      <tbody>{% for p in payment_history %}<tr><td>{{p.created_at}}</td><td>{{p.debt_id}}</td>
+        <td>{{'سداد' if p.action=='payment' else 'تصحيح سداد'}}</td><td>{{'%.2f'|format(p.amount)}}</td>
+        <td>{{'%.2f'|format(p.old_paid)}}</td><td>{{'%.2f'|format(p.new_paid)}}</td>
+        <td>{{'%.2f'|format(p.new_remaining)}}</td><td>{{p.performed_by}}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>{% endif %}
   {% if is_admin and aliases %}
-    <div class="tile-card mb-3">
-      <h5>الملفات السابقة التي تم توحيدها</h5>
-      <div class="table-responsive"><table class="table table-bordered">
-      <thead><tr><th>رقم الملف السابق</th><th>الاسم السابق</th><th>الجوال السابق</th><th>الملف الحالي</th></tr></thead>
-      <tbody>{% for a in aliases %}<tr><td>#{{a.id}}</td><td>{{a.name}}</td><td>{{a.mobile or '-'}}</td><td>#{{customer.id}}</td></tr>{% endfor %}</tbody>
-      </table></div>
-    </div>
-  {% endif %}
+  <div class="tile-card mb-3"><h5>أسماء الملفات السابقة بعد الدمج</h5>
+    <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>الرقم القديم</th><th>الاسم السابق</th><th>الجوال</th></tr></thead><tbody>
+    {% for a in aliases %}<tr><td>{{a.id}}</td><td>{{a.name}}</td><td>{{a.mobile or '-'}}</td></tr>{% endfor %}</tbody></table></div>
+  </div>{% endif %}
   {% if is_admin and merges %}
-    <div class="tile-card">
-      <h5>تواريخ وعمليات الدمج</h5>
-      <div class="table-responsive"><table class="table table-bordered">
-      <thead><tr><th>وقت الدمج</th><th>الملف المدمج</th><th>ديونه المنقولة</th><th>الرصيد قبل الدمج</th><th>الرصيد بعد الدمج</th><th>الموظف</th></tr></thead>
-      <tbody>{% for m in merges %}<tr><td>{{m.performed_at}}</td><td>#{{m.source_customer_id}} — {{m.old_name or '-'}}</td><td>{{m.linked_debts}}</td><td>{{'%.2f'|format(m.total_before or 0)}}</td><td>{{'%.2f'|format(m.total_after or 0)}}</td><td>{{m.performed_by}}</td></tr>{% endfor %}</tbody>
-      </table></div>
-    </div>
-  {% endif %}
-  <p class="small text-muted mt-3">الإجماليات تخص الديون الظاهرة حسب صلاحيات الفرع فقط. دمج ملف العميل لا يلغي تكرار فاتورة أُدخلت مرتين بالخطأ؛ تلك الحالة تحتاج مراجعة وتصحيحًا منفصلًا.</p>
+  <div class="tile-card mb-3"><h5>سجل الدمج</h5>
+    <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>الوقت</th><th>الملف المدمج</th><th>الديون المنقولة</th><th>الرصيد قبل</th><th>الرصيد بعد</th></tr></thead><tbody>
+    {% for a in merges %}<tr><td>{{a.performed_at}}</td><td>{{a.source_customer_id}}</td><td>{{a.linked_debts}}</td><td>{{a.total_before}}</td><td>{{a.total_after}}</td></tr>{% endfor %}</tbody></table></div>
+  </div>{% endif %}
 </div>
 {% endblock %}

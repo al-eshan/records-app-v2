@@ -465,21 +465,31 @@ def install_debt_collection(app, get_db, ensure_debts, ensure_whatsapp,
         return redirect(url_for('whatsapp_branches',conversation=attempt['conversation_id']))
 
     def get_case(db, es, debt_id):
-        if es not in ('ES1', 'ES2', 'ES3') or not authorized(es):
+        if es not in ('ES1', 'ES2', 'ES3', 'ADM') or not authorized(es):
             return None
         return db.execute('SELECT * FROM debts_ledger WHERE id=? AND es=?',
                           (debt_id, es)).fetchone()
 
     def prepared_for_customer(db, row):
-        # Includes only customer debts in branches this user may access.
-        items = db.execute('''SELECT es,remaining_amount FROM debts_ledger
-          WHERE customer_id=?''',(row['customer_id'],)).fetchall()
-        amounts = {}
+        # Dunning details are invoice-based and chronological, not branch totals.
+        # Preserve blank invoice numbers from historical debts rather than
+        # manufacturing an official number.
+        items = db.execute('''SELECT id,es,invoice_no,invoice_date,remaining_amount
+          FROM debts_ledger WHERE customer_id=?
+          ORDER BY CASE WHEN invoice_date IS NULL OR invoice_date='' THEN 1 ELSE 0 END,
+                   invoice_date ASC,id ASC''',(row['customer_id'],)).fetchall()
+        details = []
         for item in items:
             es_code = item['es']
-            if admin() or bool((session.get('perms') or {}).get('debts_' + es_code.lower())):
-                amounts[es_code] = amounts.get(es_code,0.0) + max(0.0,float(item['remaining_amount'] or 0))
-        details = sorted((code,round(amount,2)) for code,amount in amounts.items() if amount > 0)
+            if not (admin() or bool((session.get('perms') or {}).get('debts_' + es_code.lower()))):
+                continue
+            amount = max(0.0, float(item['remaining_amount'] or 0))
+            if amount <= 0:
+                continue
+            number = (item['invoice_no'] or '').strip()
+            label = ('فاتورة رقم ' + number if number else 'فاتورة قديمة بلا رقم مسجل')
+            label += ' بتاريخ ' + (item['invoice_date'] or 'غير مدون')
+            details.append((label,round(amount,2)))
         total = round(sum(amount for _,amount in details),2)
         canonical = db.execute('SELECT name FROM debt_customers WHERE id=?',
                                (row['customer_id'],)).fetchone()

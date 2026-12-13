@@ -5,6 +5,7 @@ Debt/invoice records are never deduplicated or removed automatically.  A merge
 only relinks their customer_id and archives the duplicate *profile*.
 """
 import json
+import secrets
 import re
 import unicodedata
 from difflib import SequenceMatcher
@@ -277,7 +278,8 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
         debts=db.execute('SELECT * FROM debts_ledger WHERE customer_id=? ORDER BY invoice_date DESC,id DESC',
                          (customer_id,)).fetchall()
         visible=[r for r in debts if authorized(r['es'])]
-        if not visible:
+        # Management can open a manually created profile before its first invoice.
+        if not visible and not is_admin():
             return render_template('no_permission.html'),403
         totals={
             'invoice':sum(float(r['invoice_total'] or 0) for r in visible),
@@ -293,8 +295,27 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
                 WHERE a.target_customer_id=? ORDER BY a.id DESC''',(customer_id,)).fetchall()
             aliases=db.execute('''SELECT id,name,mobile FROM debt_customers
                 WHERE merged_into_customer_id=? ORDER BY id DESC''',(customer_id,)).fetchall()
+        admin_debt_token = ''
+        invoice_history = []
+        payment_history = []
+        if is_admin():
+            if not session.get('_debt_admin_csrf'):
+                session['_debt_admin_csrf'] = secrets.token_hex(24)
+            admin_debt_token = session['_debt_admin_csrf']
+            adjustment_exists = db.execute("""SELECT 1 FROM sqlite_master
+                WHERE type='table' AND name='debt_invoice_adjustments'""").fetchone()
+            if adjustment_exists:
+                invoice_history = db.execute('''SELECT * FROM debt_invoice_adjustments
+                    WHERE customer_id=? ORDER BY id DESC LIMIT 300''',(customer_id,)).fetchall()
+            payment_exists = db.execute("""SELECT 1 FROM sqlite_master
+                WHERE type='table' AND name='debt_invoice_payments'""").fetchone()
+            if payment_exists:
+                payment_history = db.execute('''SELECT * FROM debt_invoice_payments
+                    WHERE customer_id=? ORDER BY id DESC LIMIT 300''',(customer_id,)).fetchall()
         return render_template('debt_customer_profile.html',customer=customer,
-                               debts=visible,totals=totals,
+                               debts=visible,totals=totals,invoice_history=invoice_history,
+                               payment_history=payment_history,
+                               admin_debt_token=admin_debt_token,
                                aliases=aliases,merges=merges,
                                is_admin=is_admin(),merged=request.args.get('merged')=='1')
 
@@ -305,14 +326,17 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
         if not any(authorized(es) for es in ('ES1','ES2','ES3')):
             return render_template('no_permission.html'),403
         db=db_ready();q=(request.args.get('q') or '').strip();name=normalized_name(q);phone=normalized_phone(q)
+        # LEFT JOIN keeps customer files with zero invoices visible.
+        allowed=[es for es in ('ES1','ES2','ES3','ADM') if authorized(es)]
+        placeholders=','.join(['?']*len(allowed))
         query='''SELECT c.id,c.name,c.mobile,
              COUNT(d.id) AS debts,COALESCE(SUM(d.remaining_amount),0) AS balance,
              GROUP_CONCAT(DISTINCT d.es) AS branches
-             FROM debt_customers c JOIN debts_ledger d ON d.customer_id=c.id
-             WHERE c.merged_into_customer_id IS NULL'''
-        allowed=[es for es in ('ES1','ES2','ES3') if authorized(es)]
-        placeholders=','.join(['?']*len(allowed))
-        query+=' AND d.es IN ('+placeholders+') GROUP BY c.id ORDER BY c.name LIMIT 3000'
+             FROM debt_customers c
+             LEFT JOIN debts_ledger d ON d.customer_id=c.id
+             AND d.es IN (''' + placeholders + ''')
+             WHERE c.merged_into_customer_id IS NULL
+             GROUP BY c.id ORDER BY c.name LIMIT 3000'''
         all_customers=db.execute(query,allowed).fetchall()
         if q:
             # Evaluate the filter AFTER aggregating. A search for an old alias
