@@ -276,8 +276,10 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
             flash('الإجراء غير معروف.', 'danger')
             return redirect_here()
 
+        # Every debt-enabled employee can inspect the pending records of all
+        # three branches, but may submit new records only in assigned branches.
         selected_branch = (request.args.get('branch') or 'ALL').upper()
-        if selected_branch not in ('ALL',)+BRANCHES or (selected_branch != 'ALL' and selected_branch not in branches):
+        if selected_branch not in ('ALL',)+BRANCHES:
             selected_branch = 'ALL'
         edit_row = None
         try:
@@ -296,13 +298,13 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
         else:
             entries = db.execute('''SELECT * FROM debt_register_entries
                 WHERE branch_es=? ORDER BY id DESC LIMIT 500''',(selected_branch,)).fetchall()
-        entries = [r for r in entries if r['branch_es'] in branches]
         invoices = db.execute('''SELECT id,es,customer_name,mobile,invoice_total,remaining_amount
              FROM debts_ledger WHERE remaining_amount>0 ORDER BY id DESC LIMIT 2000''').fetchall()
         invoices = [r for r in invoices if r['es'] in branches]
         return render_template('debt_register.html',entries=entries,branches=branches,
             invoices=invoices,edit_row=edit_row,is_manager=is_manager(),
-            selected_branch=selected_branch,csrf_token=csrf_token(),
+            selected_branch=selected_branch,view_branches=BRANCHES,
+            csrf_token=csrf_token(),
             entry_type=(request.args.get('type') if request.args.get('type') in ('debt','payment') else 'debt'),
             today=date.today().isoformat())
 

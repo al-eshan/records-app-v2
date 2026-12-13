@@ -78,8 +78,8 @@
       <form method="get" class="d-flex align-items-center gap-2">
         <label for="regFilterBranch" class="mb-0">الفرع</label>
         <select name="branch" class="form-select form-select-sm" id="regFilterBranch" onchange="this.form.submit()">
-          <option value="ALL" {% if selected_branch == 'ALL' %}selected{% endif %}>جميع فروعك</option>
-          {% for branch in branches %}
+          <option value="ALL" {% if selected_branch == 'ALL' %}selected{% endif %}>جميع الفروع</option>
+          {% for branch in view_branches %}
           <option value="{{branch}}" {% if selected_branch == branch %}selected{% endif %}>{{branch}}</option>
           {% endfor %}
         </select>

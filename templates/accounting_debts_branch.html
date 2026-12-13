@@ -5,7 +5,7 @@
   <div class="page-titlebar d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div>
       <h3>متابعة الدين — {{ es }}</h3>
-      <span class="text-muted">جميع وظائف المتابعة السابقة: أرصدة العملاء والتحصيل وواتساب والتصدير.</span>
+      <span class="text-muted">جميع الفروع ES1 وES2 وES3 ظاهرة لك. تعديل الأرصدة للإدارة وحدها، والمراسلات بحسب صلاحية الفرع.</span>
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
@@ -228,7 +228,9 @@
                       <span class="btn btn-sm btn-outline-{{decision.tone}} disabled" style="opacity:1;pointer-events:none;white-space:normal">{{decision.label}}</span>
                     {% endif %}
                   {% endif %}
+                  {% if followup_branches.get(selected.es) %}
                   <a href="{{url_for('debt_collection_case',es=selected.es,debt_id=selected.id)}}" class="btn btn-sm btn-outline-info">المراسلات والمتابعة</a>
+                  {% endif %}
                   {% if debt_last_confirmed_by_customer.get(group.customer_id) %}
                   <span class="small text-success">آخر إرسال أكدّه الموظف: {{debt_last_confirmed_by_customer[group.customer_id]}}</span>
                   {% endif %}

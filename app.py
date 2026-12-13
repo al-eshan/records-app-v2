@@ -4419,17 +4419,13 @@ from urllib.parse import quote
 @login_required
 def accounting_debts():
     """Two distinct workspaces: unapproved debt registration and old collections."""
-    branches = [
-        code for code in ("ES1", "ES2", "ES3")
-        if has_debt_permission(code) or session.get("username") == MASTER_USERNAME
-    ]
-    if not branches:
+    # Any account with an existing debt-ledger permission may view all branches.
+    # Registration and modification retain their stricter per-branch rules.
+    if not can_view_debt_permission("ALL"):
         return render_template("no_permission.html"), 403
     db = DEBT_REGISTER["setup"]()
-    placeholders = ",".join("?" for _ in branches)
     pending_count = db.execute(
-        f"SELECT COUNT(*) FROM debt_register_entries WHERE status='pending' "
-        f"AND branch_es IN ({placeholders})", branches
+        "SELECT COUNT(*) FROM debt_register_entries WHERE status='pending'"
     ).fetchone()[0]
     return render_template("debt_register_home.html", pending_count=pending_count)
 
@@ -4490,6 +4486,19 @@ def has_debt_permission(es):
     return perms.get(perm_map.get(es))
 
 
+def can_view_debt_permission(es):
+    """Debt ledger read-only scope: any debt-granted employee sees ES1/2/3.
+
+    This helper is for GET/read operations only. Never use it to authorize
+    changes, collection messages, or entry creation.
+    """
+    if not session.get("logged_in") or session.get("account_scope") == "maintenance":
+        return False
+    if es not in ("ALL", "ES1", "ES2", "ES3"):
+        return False
+    return session.get("username") == MASTER_USERNAME or bool(has_debt_permission("ALL"))
+
+
 @app.route("/accounting/debts/<es>/whatsapp/<int:row_id>")
 @login_required
 def accounting_debts_whatsapp(es,row_id):
@@ -4509,7 +4518,7 @@ def accounting_debts_branch(es):
         flash("الفرع غير صحيح", "danger")
         return redirect(url_for("accounting_home"))
 
-    if not has_debt_permission(es):
+    if not can_view_debt_permission(es):
         flash("ليس لديك صلاحية للوصول إلى هذه الصفحة", "danger")
         return redirect(url_for("home"))
 
@@ -4743,7 +4752,7 @@ def accounting_debts_branch(es):
         rows = db.execute("SELECT * FROM debts_ledger ORDER BY id DESC").fetchall()
     else:
         rows = db.execute("SELECT * FROM debts_ledger WHERE es=? ORDER BY id DESC", (es,)).fetchall()
-    rows = [r for r in rows if has_debt_permission(r["es"])]
+    rows = [r for r in rows if can_view_debt_permission(r["es"])]
     if q:
         # Match on the canonical profile or on ANY historical invoice alias.
         # Once a customer matches, return ALL permitted invoice rows for that
@@ -4778,8 +4787,12 @@ def accounting_debts_branch(es):
         for p in db.execute('SELECT customer_id,policy,consent_at,consent_source,dispute,pause_until FROM debt_customer_policy').fetchall()
     }
     debt_message_decisions = {
-        int(r['id']): debt_message_decision(
-            r, policy_by_customer.get(int(r['customer_id'] or 0))
+        int(r['id']): (
+            debt_message_decision(r, policy_by_customer.get(int(r['customer_id'] or 0)))
+            if has_debt_permission(r['es']) else {
+                'can_send': False, 'tone': 'secondary',
+                'label': 'عرض فقط — المراسلة غير مصرح بها لهذا الفرع'
+            }
         )
         for r in rows
     }
@@ -4849,9 +4862,18 @@ def accounting_debts_branch(es):
     for group in customer_groups:
         group["branches"] = ", ".join(sorted(group["branches"]))
         group["debt_count"] = len(group["items"])
+        # Prefer an invoice from a branch authorized for follow-up actions;
+        # customer balances still show ALL three branches in this read view.
         group["representative"] = next(
-            (item for item in group["items"] if float(item["remaining_amount"] or 0) > 0),
-            group["items"][0],
+            (item for item in group["items"]
+             if has_debt_permission(item["es"]) and float(item["remaining_amount"] or 0) > 0),
+            next(
+                (item for item in group["items"] if has_debt_permission(item["es"])),
+                next(
+                    (item for item in group["items"] if float(item["remaining_amount"] or 0) > 0),
+                    group["items"][0],
+                ),
+            ),
         )
         group["decision"] = debt_message_decisions.get(int(group["representative"]["id"]))
 
@@ -4870,7 +4892,7 @@ def accounting_debts_branch(es):
             FROM debts_ledger
             WHERE id = ?
         """, (edit_id,)).fetchone()
-        if edit_row and not has_debt_permission(edit_row["es"]):
+        if edit_row and not can_view_debt_permission(edit_row["es"]):
             return render_template("no_permission.html"), 403
 
     return render_template(
@@ -4879,6 +4901,9 @@ def accounting_debts_branch(es):
         rows=rows,
         edit_row=edit_row,
         debt_message_decisions=debt_message_decisions,
+        followup_branches={
+            code: bool(has_debt_permission(code)) for code in ("ES1", "ES2", "ES3")
+        },
         customer_groups=customer_groups,
         total_invoice=total_invoice,
         total_paid=total_paid,
@@ -4976,7 +5001,7 @@ def accounting_debts_detail(es, row_id):
         flash("السجل غير موجود", "danger")
         return redirect(url_for("accounting_debts"))
 
-    if not has_debt_permission(row["es"]):
+    if not can_view_debt_permission(row["es"]):
         flash("ليس لديك صلاحية للوصول إلى هذه الصفحة", "danger")
         return redirect(url_for("home"))
 
@@ -4995,7 +5020,7 @@ def accounting_debts_export(es):
         flash("الفرع غير صحيح", "danger")
         return redirect(url_for("accounting_home"))
 
-    if not has_debt_permission(es):
+    if not can_view_debt_permission(es):
         flash("ليس لديك صلاحية للوصول إلى هذه الصفحة", "danger")
         return redirect(url_for("home"))
 
@@ -6376,7 +6401,7 @@ install_debt_collection(app,get_db,ensure_debts_ledger_schema,
 # Shared, non-destructive customer directory (all debts remain independent).
 from debt_customers_ext import install_customer_directory, normalized_name, normalized_phone, customer_matches
 DEBT_CUSTOMERS = install_customer_directory(app, get_db, ensure_debts_ledger_schema,
-                                            has_debt_permission, MASTER_USERNAME)
+                                            can_view_debt_permission, MASTER_USERNAME)
 
 # Pending debt/payment entries and management receipt acceptance; preserves all
 # existing collection/customer/WhatsApp workflows under /accounting/debts/ALL.
