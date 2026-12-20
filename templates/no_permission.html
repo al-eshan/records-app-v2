@@ -1,28 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
-
 <div class="container py-4">
   <div class="row justify-content-center">
     <div class="col-12 col-md-8 col-lg-6">
-      <div class="card shadow-sm">
+      <div class="card border-0 shadow-sm" style="border-radius:18px">
         <div class="card-body p-4 text-center">
-
-          <div class="mb-3" style="font-size:40px;">⛔</div>
-
-          <h4 class="mb-2">ليس لديك الصلاحية للدخول لهذه الصفحة</h4>
-          <p class="text-muted mb-3">
-            إذا كنت تعتقد أن هذا خطأ، تواصل مع مدير النظام.
-          </p>
-
+          <div class="mb-3" style="font-size:44px">⛔</div>
+          <h4 class="mb-2">لا يمكن فتح هذا القسم</h4>
+          <p class="text-muted mb-3">هذا القسم ظاهر في القائمة للتعريف بمكونات البرنامج، لكن حسابك لا يملك صلاحية الدخول إليه. تواصل مع الإدارة إذا كنت تحتاج هذه الصلاحية.</p>
           <div class="d-flex gap-2 justify-content-center flex-wrap">
-            <a class="btn btn-dark" href="{{ url_for('home') }}">العودة للرئيسية</a>
-            <a class="btn btn-outline-secondary" href="javascript:history.back()">رجوع</a>
+            <a class="btn btn-dark" href="{{ url_for('maintenance_home') if session.get('account_scope') == 'maintenance' else url_for('root') }}">العودة للرئيسية</a>
+            <button type="button" class="btn btn-outline-secondary" onclick="history.back()">رجوع</button>
           </div>
-
         </div>
       </div>
     </div>
   </div>
 </div>
-
 {% endblock %}

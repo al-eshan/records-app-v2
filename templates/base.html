@@ -196,161 +196,31 @@
         {% set perms = session.get('perms') or {} %}
 
 
-        {% if session.get('account_scope') == 'maintenance' %}
-          <a href="{{ url_for('maintenance_home') }}" class="menu-card {% if request.path == '/maintenance' %}active{% endif %}">الرئيسية</a>
-          <a href="{{ url_for('maintenance_daily') }}" class="menu-card {% if request.path == '/maintenance/daily' %}active{% endif %}">المحاسبة اليومية</a>
-          <a href="{{ url_for('maintenance_movements') }}" class="menu-card {% if request.path == '/maintenance/movements' %}active{% endif %}">استعلام حركات المحاسبة</a>
-        {% else %}
-        {% if perms.get('home') %}
-
-          <a
-            href="{{ url_for('home') }}"
-            class="menu-card {% if request.path.startswith('/home') %}active{% endif %}"
-          >
-            الرئيسية
-          </a>
-
-        {% endif %}
-
-
-        {% if perms.get('accounting_home') %}
-
-          <a
-            href="{{ url_for('accounting_home') }}"
-            class="menu-card {% if request.path.startswith('/accounting') %}active{% endif %}"
-          >
-            المحاسبة المالية
-          </a>
-
-        {% endif %}
+        {# All authenticated users see the full navigation. Authorization is
+           ALWAYS enforced by each server endpoint, never by hiding links. #}
+        <a href="{{ url_for('home') }}" class="menu-card {% if request.path.startswith('/home') and not request.path.startswith('/home-slides') %}active{% endif %}">الرئيسية</a>
+        <a href="{{ url_for('home_slides') }}" class="menu-card {% if request.path.startswith('/home-slides') %}active{% endif %}">🖼️ إدارة صور الرئيسية</a>
+        <a href="{{ url_for('accounting_home') }}" class="menu-card {% if request.path.startswith('/accounting') %}active{% endif %}">المحاسبة المالية</a>
+        <a href="{{ url_for('maintenance_home') }}" class="menu-card {% if request.path == '/maintenance' %}active{% endif %}">🛠️ صيانة السيارات</a>
+        <a href="{{ url_for('maintenance_daily') }}" class="menu-card {% if request.path == '/maintenance/daily' %}active{% endif %}">المحاسبة اليومية للصيانة</a>
+        <a href="{{ url_for('maintenance_movements') }}" class="menu-card {% if request.path == '/maintenance/movements' %}active{% endif %}">استعلام حركات الصيانة</a>
+        <a href="{{ url_for('records_home') }}" class="menu-card {% if request.path.startswith('/records') %}active{% endif %}">السجلات</a>
+        <a href="{{ url_for('employees_list') }}" class="menu-card {% if request.path.startswith('/employees') %}active{% endif %}">الموظفين</a>
+        <a href="{{ url_for('tasks') }}" class="menu-card {% if request.path.startswith('/tasks') %}active{% endif %}">المهام</a>
+        <a href="{{ url_for('suggestions_page') }}" class="menu-card {% if request.path.startswith('/suggestions') %}active{% endif %}">الاقتراحات</a>
+        <a href="{{ url_for('important_links') }}" class="menu-card {% if request.path.startswith('/important-links') %}active{% endif %}">روابط مهمة</a>
+        <a href="{{ url_for('permissions_page') }}" class="menu-card {% if request.path.startswith('/permissions') %}active{% endif %}">الصلاحيات</a>
+        <a href="{{ url_for('export_database') }}" class="menu-card {% if request.path == '/database/export' %}active{% endif %}" onclick="return confirm('هل تريد تنزيل نسخة احتياطية من قاعدة البيانات؟');">💾 تصدير البيانات</a>
+        <a href="{{ url_for('dashboard') }}" class="menu-card {% if request.path.startswith('/dashboard') %}active{% endif %}">📊 لوحة المتابعة</a>
+        <a href="{{ url_for('whatsapp_branches') }}" class="menu-card menu-card-whatsapp {% if request.path.startswith('/whatsapp') %}active{% endif %}">💬 WhatsApp
+          {% if whatsapp_unread_count|default(0) > 0 %}<span class="badge rounded-pill bg-danger ms-1">{{ whatsapp_unread_count }}</span>{% endif %}
+        </a>
+        <a href="{{ url_for('accounting_rejection_alerts') }}" class="menu-card menu-card-accounting-alert {% if request.path.startswith('/accounting/rejection-alerts') %}active{% endif %}"><span>🔔 تنبيهات المحاسبة</span>
+          {% if accounting_alert_count|default(0) > 0 %}<span class="sidebar-alert-count">{{ accounting_alert_count }}</span>{% endif %}
+        </a>
+        <a href="{{ url_for('private_notes') }}" class="menu-card menu-card-wide {% if request.path.startswith('/private-notes') %}active{% endif %}" style="border:1px solid #697d97"><span>🔐 تطبيق خاص</span></a>
 
 
-        {% if session.get('username') == 'adm-es' %}
-          <a href="{{ url_for('maintenance_home') }}" class="menu-card {% if request.path.startswith('/maintenance') %}active{% endif %}">🛠️ صيانة السيارات</a>
-        {% endif %}
-
-        {% if perms.get('records_home') %}
-
-          <a
-            href="{{ url_for('records_home') }}"
-            class="menu-card {% if request.path.startswith('/records') %}active{% endif %}"
-          >
-            السجلات
-          </a>
-
-        {% endif %}
-
-
-        {% if perms.get('employees') %}
-
-          <a
-            href="{{ url_for('employees_list') }}"
-            class="menu-card {% if request.path.startswith('/employees') %}active{% endif %}"
-          >
-            الموظفين
-          </a>
-
-        {% endif %}
-
-
-        {% if perms.get('tasks') %}
-
-          <a
-            href="{{ url_for('tasks') }}"
-            class="menu-card {% if request.path.startswith('/tasks') %}active{% endif %}"
-          >
-            المهام
-          </a>
-
-        {% endif %}
-
-
-        {% if perms.get('suggestions') %}
-
-          <a
-            href="{{ url_for('suggestions_page') }}"
-            class="menu-card {% if request.path.startswith('/suggestions') %}active{% endif %}"
-          >
-            الاقتراحات
-          </a>
-
-        {% endif %}
-
-
-        {# روابط مهمة متاحة لكل المستخدمين المسجلين؛ التحرير للإدارة فقط #}
-        {% if session.get('logged_in') %}
-
-          <a
-            href="{{ url_for('important_links') }}"
-            class="menu-card {% if request.path.startswith('/important-links') %}active{% endif %}"
-          >
-            روابط مهمة
-          </a>
-
-        {% endif %}
-
-
-        {% if session.get('username') == 'adm-es' and perms.get('permissions') %}
-
-          <a
-            href="{{ url_for('permissions_page') }}"
-            class="menu-card {% if request.path.startswith('/permissions') %}active{% endif %}"
-          >
-            الصلاحيات
-          </a>
-
-        {% endif %}
-
-
-        {% if can_export_database %}
-          <a href="{{ url_for('export_database') }}"
-             class="menu-card {% if request.path == '/database/export' %}active{% endif %}"
-             onclick="return confirm('هل تريد تنزيل نسخة احتياطية من قاعدة بيانات آل عشان الآن؟ احتفظ بها في مكان آمن.');">
-            💾 تصدير البيانات
-          </a>
-        {% endif %}
-
-        {% if perms.get('dashboard') %}
-
-          <a
-            href="{{ url_for('dashboard') }}"
-            class="menu-card {% if request.path.startswith('/dashboard') %}active{% endif %}"
-          >
-            📊 لوحة المتابعة
-          </a>
-
-        {% endif %}
-
-
-        {% if session.get('username') == 'adm-es' or perms.get('whatsapp_branches') %}
-
-          <a
-            href="{{ url_for('whatsapp_branches') }}"
-            class="menu-card menu-card-whatsapp {% if request.path.startswith('/whatsapp') %}active{% endif %}"
-          >
-            💬 WhatsApp
-            {% if whatsapp_unread_count|default(0) > 0 %}
-              <span class="badge rounded-pill bg-danger ms-1">{{ whatsapp_unread_count }}</span>
-            {% endif %}
-          </a>
-
-        {% endif %}
-
-
-        {% if accounting_alert_count|default(0) > 0 and (session.get('username') == 'adm-es' or perms.get('accounting_rejection_alerts')) %}
-
-          <a
-            href="{{ url_for('accounting_rejection_alerts') }}"
-            class="menu-card menu-card-accounting-alert {% if request.path.startswith('/accounting/rejection-alerts') %}active{% endif %}"
-          >
-            <span>🔔 تنبيهات المحاسبة</span>
-            <span class="sidebar-alert-count">{{ accounting_alert_count }}</span>
-          </a>
-
-        {% endif %}
-
-
-        {% endif %} {# end main-account links #}
         <div class="sidebar-footer">
 
           <a

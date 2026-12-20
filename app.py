@@ -3309,6 +3309,14 @@ def accounting_home():
     return render_template("accounting_home.html")
 
 
+@app.route("/accounting/analytics")
+@login_required
+@permission_required("accounting_analytics")
+def accounting_analytics_page():
+    """Gate the existing external analytics link behind a real permission check."""
+    return redirect("https://visionda-my.sharepoint.com/personal/visionda_visionda_onmicrosoft_com/_layouts/15/onedrive.aspx?id=%2Fpersonal%2Fvisionda%5Fvisionda%5Fonmicrosoft%5Fcom%2FDocuments%2FDesktop%2FProjects%2FEshan&ga=1")
+
+
 def ensure_daily_accounting_schema(db):
     db.execute("PRAGMA foreign_keys = ON")
 
@@ -5119,6 +5127,7 @@ def accounting_debts_export(es):
 
 @app.route("/suggestions", methods=["GET", "POST"])
 @login_required
+@permission_required("suggestions")
 def suggestions_page():
     db = get_db()
 
@@ -6445,6 +6454,11 @@ DEBT_ADMIN = install_debt_admin(app, get_db, ensure_debts_ledger_schema, MASTER_
 from debt_customer_archive_ext import install_customer_archive
 DEBT_CUSTOMER_ARCHIVE = install_customer_archive(app, get_db,
                                                   ensure_debts_ledger_schema, MASTER_USERNAME)
+
+
+# Administrator-only private notes with a separately configured, hashed PIN.
+from private_notes_ext import install_private_notes
+PRIVATE_NOTES = install_private_notes(app, get_db, MASTER_USERNAME)
 
 
 # Professional manual-task board. Existing financial commitment tasks and other
