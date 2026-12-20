@@ -201,9 +201,7 @@
         <a href="{{ url_for('home') }}" class="menu-card {% if request.path.startswith('/home') and not request.path.startswith('/home-slides') %}active{% endif %}">الرئيسية</a>
         <a href="{{ url_for('home_slides') }}" class="menu-card {% if request.path.startswith('/home-slides') %}active{% endif %}">🖼️ إدارة صور الرئيسية</a>
         <a href="{{ url_for('accounting_home') }}" class="menu-card {% if request.path.startswith('/accounting') %}active{% endif %}">المحاسبة المالية</a>
-        <a href="{{ url_for('maintenance_home') }}" class="menu-card {% if request.path == '/maintenance' %}active{% endif %}">🛠️ صيانة السيارات</a>
-        <a href="{{ url_for('maintenance_daily') }}" class="menu-card {% if request.path == '/maintenance/daily' %}active{% endif %}">المحاسبة اليومية للصيانة</a>
-        <a href="{{ url_for('maintenance_movements') }}" class="menu-card {% if request.path == '/maintenance/movements' %}active{% endif %}">استعلام حركات الصيانة</a>
+        <a href="{{ url_for('maintenance_home') }}" class="menu-card {% if request.path.startswith('/maintenance') %}active{% endif %}">🛠️ صيانة السيارات</a>
         <a href="{{ url_for('records_home') }}" class="menu-card {% if request.path.startswith('/records') %}active{% endif %}">السجلات</a>
         <a href="{{ url_for('employees_list') }}" class="menu-card {% if request.path.startswith('/employees') %}active{% endif %}">الموظفين</a>
         <a href="{{ url_for('tasks') }}" class="menu-card {% if request.path.startswith('/tasks') %}active{% endif %}">المهام</a>
