@@ -69,6 +69,7 @@ MASTER_USERNAME = "adm-es"
 PERM_KEYS = [
     "home",
     "accounting_home",
+    "maintenance_home",
     "accounting_es1",
     "accounting_es2",
     "accounting_es3",
@@ -100,6 +101,7 @@ PERM_KEYS = [
 PERM_LABELS = {
     "home": "الرئيسية",
     "accounting_home": "المحاسبة المالية ",
+    "maintenance_home": "صيانة السيارات — يشمل المحاسبة اليومية والاستعلام",
     "accounting_es1": "محاسبة يومية ES1",
     "accounting_es2": "محاسبة يومية ES2",
     "accounting_es3": "محاسبة يومية ES3",
@@ -356,16 +358,44 @@ def ensure_home_slides_schema(db):
 
 
 def ensure_user_scope_schema(db):
-    """Keep maintenance logins separate from existing branch accounts."""
+    """Migrate old maintenance-only accounts to the unified permission system.
+
+    A legacy workshop user keeps workshop access (and no other permissions)
+    without having to change username, password or workshop accounting data.
+    This upgrade runs once per legacy account, without modifying existing
+    financial tables or employee records.
+    """
     cols = {r[1] for r in db.execute("PRAGMA table_info(users)").fetchall()}
     if "account_scope" not in cols:
         db.execute("ALTER TABLE users ADD COLUMN account_scope TEXT NOT NULL DEFAULT 'main'")
         db.commit()
 
+    legacy = db.execute("SELECT id FROM users WHERE account_scope='maintenance'").fetchall()
+    if legacy:
+        with db:
+            for user in legacy:
+                db.execute("""
+                    INSERT INTO permissions (user_id, perm_key, allowed)
+                    VALUES (?, 'maintenance_home', 1)
+                    ON CONFLICT(user_id, perm_key) DO UPDATE SET allowed=1
+                """, (user["id"],))
+            db.execute("UPDATE users SET account_scope='main' WHERE account_scope='maintenance'")
+
 
 def _maintenance_access():
-    return (session.get("account_scope") == "maintenance"
-            or session.get("username") == MASTER_USERNAME)
+    """Independent workshop permission, checked against the database on each call."""
+    if not session.get("logged_in") or not session.get("user_id"):
+        return False
+    if session.get("username") == MASTER_USERNAME:
+        return True
+    try:
+        row = get_db().execute("""
+            SELECT allowed FROM permissions
+            WHERE user_id=? AND perm_key='maintenance_home'
+        """, (session["user_id"],)).fetchone()
+        return bool(row and row["allowed"])
+    except sqlite3.Error:
+        return False
 
 
 def maintenance_required(fn):
@@ -958,10 +988,6 @@ def load_user_perms(user_id: int) -> dict:
         (user_id,),
     ).fetchall()
 
-    account = db.execute("SELECT account_scope FROM users WHERE id=?", (user_id,)).fetchone()
-    if account and account["account_scope"] == "maintenance":
-        return {key: False for key in PERM_KEYS}
-
     perms = {k: False for k in PERM_KEYS}
     for r in rows:
         perms[r["perm_key"]] = bool(r["allowed"])
@@ -1162,10 +1188,16 @@ def inject_helpers():
 # =========================
 # Basic routes
 # =========================
+def _default_landing_endpoint():
+    """Continue opening workshop first for former maintenance-only accounts."""
+    perms = session.get("perms") or {}
+    return "maintenance_home" if not perms.get("home") and perms.get("maintenance_home") else "home"
+
+
 @app.route("/", methods=["GET"])
 def root():
     if session.get("logged_in"):
-        return redirect(url_for("maintenance_home" if session.get("account_scope") == "maintenance" else "home"))
+        return redirect(url_for(_default_landing_endpoint()))
     return redirect(url_for("login"))
 
 
@@ -1189,7 +1221,7 @@ def login():
             session["account_scope"] = user["account_scope"] or "main"
             session["is_admin"] = int(user["is_admin"] or 0) == 1
             session["perms"] = load_user_perms(user["id"])
-            return redirect(url_for("maintenance_home" if session["account_scope"] == "maintenance" else "home"))
+            return redirect(url_for(_default_landing_endpoint()))
 
         flash("اسم المستخدم أو كلمة المرور غير صحيحة", "danger")
 
@@ -1198,7 +1230,8 @@ def login():
 
 @app.before_request
 def _guard_maintenance_sessions():
-    # Recheck user scope on every request so hidden menus cannot be bypassed.
+    # All accounts use the same permission model; reload permissions so changes
+    # made by management take effect for logged-in employees without relogin.
     if not session.get("logged_in"):
         return
     db = get_db()
@@ -1210,13 +1243,9 @@ def _guard_maintenance_sessions():
     scope = row["account_scope"] or "main"
     if scope != session.get("account_scope"):
         session["account_scope"] = scope
-    if scope == "maintenance":
-        allowed = {"root", "login", "logout", "static",
-                   "maintenance_home", "maintenance_daily", "maintenance_movements"}
-        if request.endpoint not in allowed:
-            return render_template("no_permission.html"), 403
-        if any((session.get("perms") or {}).values()):
-            session["perms"] = {key: False for key in PERM_KEYS}
+    fresh_perms = load_user_perms(session["user_id"])
+    if fresh_perms != (session.get("perms") or {}):
+        session["perms"] = fresh_perms
 
 
 # =========================
@@ -6332,9 +6361,9 @@ def permissions_page():
     if request.method == "POST" and request.form.get("action") == "add_user":
         username = request.form.get("new_username", "").strip()
         password = request.form.get("new_password", "").strip()
-        new_scope = request.form.get("new_scope", "main").strip()
-        if new_scope not in ("main", "maintenance"):
-            return render_template("no_permission.html"), 403
+        # Every new employee has a unified account; workshop access is
+        # controlled by the maintenance_home permission checkbox.
+        new_scope = "main"
 
         if not username or not password:
             flash("اسم المستخدم وكلمة المرور مطلوبة", "warning")
@@ -6363,7 +6392,7 @@ def permissions_page():
 
     if request.method == "POST" and request.form.get("action") == "update_user":
         uid = int(request.form.get("uid", "0") or 0)
-        target = db.execute("SELECT account_scope FROM users WHERE id=?", (uid,)).fetchone()
+        target = db.execute("SELECT id FROM users WHERE id=?", (uid,)).fetchone()
         if not target:
             return "المستخدم غير موجود", 404
         new_pass = request.form.get("password", "").strip()
@@ -6376,8 +6405,7 @@ def permissions_page():
         for k in PERM_KEYS:
             if k == 'important_links':
                 continue  # Global read-only access; not an assignable permission.
-            allowed = (0 if target["account_scope"] == "maintenance"
-                       else 1 if request.form.get(f"perm_{k}") == "on" else 0)
+            allowed = 1 if request.form.get(f"perm_{k}") == "on" else 0
             db.execute(
                 """
                 INSERT INTO permissions (user_id, perm_key, allowed)
