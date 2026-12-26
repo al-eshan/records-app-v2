@@ -62,6 +62,27 @@
 
   <!-- إضافات القائمة الجانبية -->
   <style>
+    /* The logo stays fixed; the entire links+footer area scrolls on phone/desktop.
+       Inline styling prevents older cached app.css from blocking this fix. */
+    .sidebar {
+      height: 100vh;
+      height: 100dvh;
+      box-sizing: border-box;
+      min-height: 0;
+      overflow: hidden;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .sidebar-header { flex: 0 0 auto; }
+    .sidebar-nav.cards {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      touch-action: pan-y;
+      align-content: start;
+    }
     .sidebar-brand-logo-wrap {
       display: flex;
       align-items: center;

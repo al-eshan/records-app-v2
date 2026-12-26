@@ -84,7 +84,12 @@ body{
   top: 0;
   right: 0;
   width: var(--sidebar-w);
-  height: 100vh;
+  height: 100vh; /* fallback for older browsers */
+  height: 100dvh; /* tracks the visible viewport on mobile */
+  box-sizing: border-box;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--sidebar-bg);
   color: #fff;
   display: flex;
@@ -96,6 +101,7 @@ body{
   padding: 20px 16px;
   text-align: center;
   border-bottom: 1px solid rgba(255,255,255,.08);
+  flex: 0 0 auto; /* keep logo visible while links scroll */
 }
 
 .brand{
@@ -113,6 +119,15 @@ body{
   display: grid;
   grid-template-columns: 1fr;
   gap: 14px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  align-content: start;
+  scrollbar-width: thin;
 }
 
 @media (min-width: 768px){
