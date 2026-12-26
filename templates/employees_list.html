@@ -2,6 +2,14 @@
 {% block content %}
 
 <div class="container" style="max-width: 1200px;">
+  <div class="row g-3 mb-3">
+    <div class="col-12 col-md-6">
+      <a href="{{ url_for('document_library', scope='employees') }}" class="tile-card tile-center d-block text-decoration-none">
+        <div class="tile-title">📁 مستندات الموظفين</div>
+        <div class="tile-sub">حفظ عقود العمل والإقامات والجوازات والتأمين والصور والمرفقات</div>
+      </a>
+    </div>
+  </div>
   <div class="card shadow-sm">
     <div class="card-body p-4">
 

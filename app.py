@@ -6489,6 +6489,12 @@ from private_notes_ext import install_private_notes
 PRIVATE_NOTES = install_private_notes(app, get_db, MASTER_USERNAME)
 
 
+# Separate document libraries for business records and employee contracts.
+# Permissions are verified on every route; bytes stay inside the SQLite DB.
+from document_libraries_ext import install_document_libraries
+DOCUMENT_LIBRARIES = install_document_libraries(app, get_db, MASTER_USERNAME)
+
+
 # Professional manual-task board. Existing financial commitment tasks and other
 # modules are preserved; only the /tasks view and task_delete endpoint are upgraded.
 from task_flow_ext import install_task_flow

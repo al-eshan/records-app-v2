@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .docs-workspace{max-width:1380px;margin:0 auto}
+  .docs-workspace .docs-title{font-weight:800}
+  .docs-workspace .docs-thumb{width:54px;height:54px;object-fit:cover;border-radius:9px;border:1px solid rgba(128,128,128,.3)}
+  .docs-workspace .docs-type{font-size:.8rem;opacity:.8}
+  .docs-workspace .docs-form-title{font-weight:750}
+  .docs-workspace .docs-paper{padding:22px;border-radius:16px;border:1px solid var(--glass-border,rgba(128,128,128,.2));background:var(--glass,rgba(60,60,70,.2));margin-bottom:20px}
+  .docs-workspace label{font-weight:600;margin-bottom:4px}
+  .docs-workspace .table td,.docs-workspace .table th{vertical-align:middle}
+  .docs-workspace .docs-note{white-space:pre-wrap;word-break:break-word;max-width:350px}
+  @media(max-width:750px){.docs-workspace .docs-paper{padding:13px}.docs-workspace .docs-head{gap:10px}}
+</style>
+<div class="docs-workspace">
+  <div class="page-titlebar docs-head d-flex align-items-center justify-content-between flex-wrap mb-3">
+    <div>
+      <h3 class="docs-title mb-1">{{'📂 مستندات السجلات' if scope=='records' else '📁 مستندات الموظفين'}}</h3>
+      <div class="small text-muted">إضافة الصور والملفات، فتحها وتنزيلها وحذفها. محفوظة داخل قاعدة بيانات البرنامج.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a href="{{url_for('records_home') if scope=='records' else url_for('employees_list')}}" class="btn btn-outline-secondary">↩ رجوع للقسم</a>
+      {% if admin %}
+      <a href="{{url_for('document_library',scope=scope,trash='1' if not trash else '')}}" class="btn btn-outline-warning">
+        {{'عرض المستندات النشطة' if trash else '🗑️ المحذوفات'}}
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if not trash %}
+  <div class="docs-paper">
+    <h5 class="docs-form-title mb-3">+ إضافة مستند جديد</h5>
+    <form method="post" action="{{url_for('document_upload',scope=scope)}}" enctype="multipart/form-data" class="row g-3">
+      <input type="hidden" name="csrf_token" value="{{csrf_token}}">
+      <div class="col-md-4">
+        <label class="form-label">عنوان المستند</label>
+        <input name="title" class="form-control" maxlength="160" required placeholder="{{'مثال: السجل التجاري الرئيسي' if scope=='records' else 'مثال: عقد عمل الموظف'}}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">نوع المستند</label>
+        <select class="form-select" name="category" required>
+          <option value="">اختر النوع</option>
+          {% for c in categories %}<option value="{{c}}">{{c}}</option>{% endfor %}
+        </select>
+      </div>
+      {% if scope == 'records' %}
+      <div class="col-md-4">
+        <label class="form-label">الفرع</label>
+        <select name="branch_name" class="form-select">
+          {% for b in branches %}<option value="{{b}}">{{'كل الفروع / عام' if b=='عام' else b}}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-md-{{4 if scope=='records' else 4}}">
+        <label class="form-label">{{'رقم السجل / المرجع (اختياري)' if scope=='records' else 'اسم الموظف / رقم العقد (اختياري)'}}</label>
+        <input name="reference_name" class="form-control" maxlength="160" placeholder="للتعرف على الملف بسهولة">
+      </div>
+      <div class="col-md-{{8 if scope=='records' else 8}}">
+        <label class="form-label">ملاحظات (اختياري)</label>
+        <input name="note" class="form-control" maxlength="500" placeholder="وصف مختصر للمستند">
+      </div>
+      <div class="col-md-9">
+        <label class="form-label">اختر صورًا أو ملفات</label>
+        <input type="file" name="files" multiple required class="form-control"
+               accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv">
+        <div class="small text-muted mt-2">PDF، صور الآيفون، Word، Excel، PowerPoint، TXT وCSV. حتى {{max_mb}} ميجابايت لكل ملف، و8 ملفات في المرة الواحدة (الإجمالي 45 ميجابايت).</div>
+      </div>
+      <div class="col-md-3 d-flex align-items-end">
+        <button class="btn btn-success w-100" type="submit">⬆ حفظ المستندات</button>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="docs-paper">
+    <div class="d-flex justify-content-between align-items-center gap-3 mb-3 flex-wrap">
+      <h5 class="mb-0 docs-form-title">{{'المستندات المحذوفة' if trash else 'المستندات المحفوظة'}}</h5>
+      <span class="small text-muted">{{total}} مستند</span>
+    </div>
+    <form method="get" action="{{url_for('document_library',scope=scope)}}" class="row g-2 align-items-end mb-3">
+      {% if trash %}<input type="hidden" name="trash" value="1">{% endif %}
+      <div class="col-md-{{5 if scope=='records' else 7}}">
+        <label class="form-label">البحث في العنوان أو اسم الملف أو المرجع</label>
+        <input class="form-control" name="q" maxlength="120" value="{{query}}" placeholder="ابحث عن مستند...">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">نوع المستند</label>
+        <select class="form-select" name="category">
+          <option value="">كل الأنواع</option>
+          {% for c in categories %}<option value="{{c}}" {% if c==selected_category %}selected{% endif %}>{{c}}</option>{% endfor %}
+        </select>
+      </div>
+      {% if scope=='records' %}
+      <div class="col-md-2">
+        <label class="form-label">الفرع</label>
+        <select class="form-select" name="branch">
+          <option value="">كل الفروع</option>
+          {% for b in branches %}<option value="{{b}}" {% if b==selected_branch %}selected{% endif %}>{{b}}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-md-2 d-grid"><button class="btn btn-primary" type="submit">🔍 بحث</button></div>
+    </form>
+    <div class="table-responsive">
+      <table class="table table-hover table-bordered align-middle text-center">
+        <thead class="table-dark"><tr>
+          <th>الملف</th><th>عنوان المستند</th><th>النوع</th>
+          <th>{{'الفرع / المرجع' if scope=='records' else 'الموظف / المرجع'}}</th>
+          <th>التاريخ</th><th>بواسطة</th><th>الإجراءات</th>
+        </tr></thead>
+        <tbody>
+        {% for item in items %}
+          <tr>
+            <td>
+              {% if item.mime_type in image_mimes and not trash %}
+                <a href="{{url_for('document_file',scope=scope,document_id=item.id,preview=1)}}" target="_blank" rel="noopener noreferrer">
+                  <img class="docs-thumb" loading="lazy" src="{{url_for('document_file',scope=scope,document_id=item.id,preview=1)}}" alt="صورة المستند">
+                </a>
+              {% else %}<span style="font-size:1.8rem">{{'📄' if item.mime_type=='application/pdf' else '📎'}}</span>{% endif %}
+              <div class="docs-type">{{'%.1f'|format(item.bytes_count / 1024)}} KB</div>
+            </td>
+            <td class="text-end">
+              <strong>{{item.title}}</strong>
+              <div class="small text-muted" dir="auto">{{item.file_name}}</div>
+              {% if item.note %}<div class="small text-muted docs-note">{{item.note}}</div>{% endif %}
+            </td>
+            <td>{{item.category}}</td>
+            <td>{% if scope=='records' %}<div>{{item.branch_name or 'عام'}}</div>{% endif %}<div class="small text-muted">{{item.reference_name or '-'}}</div></td>
+            <td dir="ltr">{{item.deleted_at if trash else item.uploaded_at}}</td>
+            <td>{{item.deleted_by if trash else item.uploaded_by}}</td>
+            <td>
+              <div class="d-flex justify-content-center gap-1 flex-wrap">
+                {% if trash %}
+                  {% if admin %}<form action="{{url_for('document_restore',scope=scope,document_id=item.id)}}" method="post" class="m-0" onsubmit="return confirm('استعادة المستند؟');">
+                    <input type="hidden" name="csrf_token" value="{{csrf_token}}">
+                    <button class="btn btn-outline-success btn-sm">↩ استعادة</button>
+                  </form>{% endif %}
+                {% else %}
+                  {% if item.mime_type in image_mimes or item.mime_type=='application/pdf' %}
+                    <a href="{{url_for('document_file',scope=scope,document_id=item.id,preview=1)}}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-info">عرض</a>
+                  {% endif %}
+                  <a href="{{url_for('document_file',scope=scope,document_id=item.id)}}" class="btn btn-sm btn-outline-primary">تنزيل</a>
+                  <form action="{{url_for('document_delete',scope=scope,document_id=item.id)}}" method="post" class="m-0" onsubmit="return confirm('نقل المستند إلى المحذوفات؟ يمكن للإدارة استعادته لاحقًا.');">
+                    <input type="hidden" name="csrf_token" value="{{csrf_token}}">
+                    <button class="btn btn-outline-danger btn-sm">حذف</button>
+                  </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="text-muted py-4">{{'لا توجد مستندات في المحذوفات.' if trash else 'لا توجد ملفات بعد. أضف أول مستند من النموذج بالأعلى.'}}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if total > per_page %}
+    <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
+      <span class="text-muted small">صفحة {{page}} من {{((total+per_page-1)//per_page)}}</span>
+      <div class="d-flex gap-2">
+        {% if page>1 %}
+          <a class="btn btn-outline-secondary btn-sm" href="{{url_for('document_library',scope=scope,page=page-1,q=query,category=selected_category,branch=selected_branch,trash='1' if trash else '')}}">السابق</a>
+        {% endif %}
+        {% if page*per_page<total %}
+          <a class="btn btn-outline-secondary btn-sm" href="{{url_for('document_library',scope=scope,page=page+1,q=query,category=selected_category,branch=selected_branch,trash='1' if trash else '')}}">التالي</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
