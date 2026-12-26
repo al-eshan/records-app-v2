@@ -144,7 +144,9 @@ def install_document_libraries(app, get_db, master_username):
         db.commit()
         return db
 
-    @app.route('/<scope>/documents', methods=['GET'])
+    # Static URL is necessary: /records/<kind> otherwise matches 'documents'.
+    @app.route('/employees/documents', defaults={'scope': 'employees'}, methods=['GET'])
+    @app.route('/records/documents', defaults={'scope': 'records'}, methods=['GET'])
     def document_library(scope):
         if not authorized(scope):
             return deny(scope)
