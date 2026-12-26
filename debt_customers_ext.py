@@ -11,6 +11,7 @@ import unicodedata
 from difflib import SequenceMatcher
 from datetime import datetime, timezone
 from flask import request, session, redirect, url_for, render_template, flash, jsonify
+from debt_customer_discounts_ext import ensure_discount_schema, customer_discount
 
 
 def normalized_name(value):
@@ -157,7 +158,9 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
     def authorized(es):
         return is_admin() or bool(has_debt_permission(es))
     def db_ready():
-        db=get_db();ensure_debts(db);ensure_customer_schema(db);return db
+        db=get_db();ensure_debts(db);ensure_customer_schema(db)
+        ensure_discount_schema(db)
+        return db
 
     def display_matches(db,name,mobile,exclude=None):
         found=customer_matches(db,name,mobile,exclude)
@@ -171,7 +174,8 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
                              'mobile':c['mobile'] if visible else '',
                              'kind':obj['kind'],'branches':sorted(set(r['es'] for r in visible)),
                              'other_branch':len(visible)<len(debts),
-                             'amount':round(sum(float(r['remaining_amount'] or 0) for r in visible),2),
+                             'amount':round(max(0,sum(float(r['remaining_amount'] or 0) for r in visible)
+                                    - customer_discount(db,c['id'])),2),
                              'debt_count':len(visible)})
         return rendered
 
@@ -228,6 +232,10 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
             disputed=any(p and p['dispute'] for p in (p_a,p_b))
             with db:
                 db.execute('UPDATE debts_ledger SET customer_id=? WHERE customer_id=?',(target_id,source_id))
+                # Customer-level credits follow the canonical customer during
+                # a merge; otherwise invoice balances would be overstated.
+                db.execute('''UPDATE debt_customer_discount_journal SET customer_id=?
+                    WHERE customer_id=?''',(target_id,source_id))
                 # Flatten older aliases if the source profile was itself a prior merge target.
                 db.execute('''UPDATE debt_customers
                     SET merged_into_customer_id=?,updated_at=datetime('now')
@@ -316,10 +324,14 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
         # Management can open a manually created profile before its first invoice.
         if not visible and not is_admin():
             return render_template('no_permission.html'),403
+        gross_remaining = round(sum(float(r['remaining_amount'] or 0) for r in visible),2)
+        approved_discount = customer_discount(db, customer_id)
         totals={
-            'invoice':sum(float(r['invoice_total'] or 0) for r in visible),
-            'paid':sum(float(r['paid_amount'] or 0) for r in visible),
-            'remaining':sum(float(r['remaining_amount'] or 0) for r in visible),
+            'invoice':round(sum(float(r['invoice_total'] or 0) for r in visible),2),
+            'paid':round(sum(float(r['paid_amount'] or 0) for r in visible),2),
+            'gross_remaining':gross_remaining,
+            'discount':approved_discount,
+            'remaining':round(max(0.0,gross_remaining - approved_discount),2),
         }
         merges=[]
         aliases=[]
@@ -333,6 +345,7 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
         admin_debt_token = ''
         invoice_history = []
         payment_history = []
+        customer_discount_history = []
         if is_admin():
             if not session.get('_debt_admin_csrf'):
                 session['_debt_admin_csrf'] = secrets.token_hex(24)
@@ -342,6 +355,8 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
             if adjustment_exists:
                 invoice_history = db.execute('''SELECT * FROM debt_invoice_adjustments
                     WHERE customer_id=? ORDER BY id DESC LIMIT 300''',(customer_id,)).fetchall()
+            customer_discount_history = db.execute('''SELECT * FROM debt_customer_discount_journal
+                WHERE customer_id=? ORDER BY id DESC LIMIT 300''',(customer_id,)).fetchall()
             payment_exists = db.execute("""SELECT 1 FROM sqlite_master
                 WHERE type='table' AND name='debt_invoice_payments'""").fetchone()
             if payment_exists:
@@ -350,6 +365,8 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
         return render_template('debt_customer_profile.html',customer=customer,
                                debts=visible,totals=totals,invoice_history=invoice_history,
                                payment_history=payment_history,
+                               customer_discount_history=customer_discount_history,
+                               customer_discount_nonce=secrets.token_hex(16),
                                admin_debt_token=admin_debt_token,
                                aliases=aliases,merges=merges,
                                is_admin=is_admin(),merged=request.args.get('merged')=='1')
@@ -365,7 +382,11 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
         allowed=[es for es in ('ES1','ES2','ES3','ADM') if authorized(es)]
         placeholders=','.join(['?']*len(allowed))
         query='''SELECT c.id,c.name,c.mobile,
-             COUNT(d.id) AS debts,COALESCE(SUM(d.remaining_amount),0) AS balance,
+             COUNT(d.id) AS debts,
+             MAX(0,COALESCE(SUM(d.remaining_amount),0) -
+               COALESCE((SELECT SUM(CASE WHEN j.action='discount' THEN j.amount ELSE -j.amount END)
+                          FROM debt_customer_discount_journal j WHERE j.customer_id=c.id),0))
+               AS balance,
              GROUP_CONCAT(DISTINCT d.es) AS branches
              FROM debt_customers c
              LEFT JOIN debts_ledger d ON d.customer_id=c.id

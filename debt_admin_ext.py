@@ -12,6 +12,8 @@ import secrets
 from datetime import date
 from flask import session, request, redirect, url_for, render_template, flash
 from debt_customers_ext import ensure_customer_schema, normalized_name, normalized_phone, customer_matches, create_customer
+from debt_customer_discounts_ext import (ensure_discount_schema, customer_discount,
+    customer_gross_remaining, check_discount_capacity)
 
 
 def install_debt_admin(app, get_db, ensure_ledger, master_username):
@@ -37,6 +39,7 @@ def install_debt_admin(app, get_db, ensure_ledger, master_username):
         db = get_db()
         ensure_ledger(db)
         ensure_customer_schema(db)
+        ensure_discount_schema(db)
         db.execute('''CREATE TABLE IF NOT EXISTS debt_invoice_adjustments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             debt_id INTEGER NOT NULL,
@@ -226,8 +229,8 @@ def install_debt_admin(app, get_db, ensure_ledger, master_username):
             customer(db,customer_id)
             old=invoice(db,customer_id,invoice_id)
             action=(request.form.get('operation') or '').strip()
-            if action not in ('increase','decrease'):
-                raise ValueError('نوع تعديل المبلغ غير صحيح.')
+            if action != 'increase':
+                raise ValueError('الخصم أصبح على إجمالي حساب العميل، وليس على فاتورة. استخدم قسم خصم إجمالي العميل بالأعلى.')
             value=positive(request.form.get('amount'))
             delta=value if action=='increase' else -value
             old_total=round(float(old['invoice_total'] or 0),2)
@@ -273,6 +276,8 @@ def install_debt_admin(app, get_db, ensure_ledger, master_username):
             new_rem=round(old_rem-signed,2)
             if new_paid < 0 or new_rem < 0:
                 raise ValueError('مبلغ السداد يتجاوز المتبقي، أو قيمة تصحيح السداد تتجاوز المسدد سابقًا.')
+            check_discount_capacity(db, customer_id,
+                customer_gross_remaining(db,customer_id) - old_rem + new_rem)
             note=(request.form.get('note') or '').strip()[:300]
             with db:
                 db.execute('''UPDATE debts_ledger SET paid_amount=?,remaining_amount=?,
@@ -301,6 +306,8 @@ def install_debt_admin(app, get_db, ensure_ledger, master_username):
             old=invoice(db,customer_id,invoice_id)
             if request.form.get('confirm_delete') != f'DELETE:{invoice_id}':
                 raise ValueError('تأكيد الحذف غير صحيح.')
+            check_discount_capacity(db, customer_id,
+                customer_gross_remaining(db,customer_id) - float(old['remaining_amount'] or 0))
             # Retain legacy WhatsApp and followup data as independent history;
             # snapshot deleted invoice in existing restore-capable archive.
             db.execute('''CREATE TABLE IF NOT EXISTS debt_deleted_archive (

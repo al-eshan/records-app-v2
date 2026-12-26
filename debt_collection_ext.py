@@ -9,6 +9,8 @@ import uuid
 import hmac
 from urllib.parse import quote
 from debt_customers_ext import ensure_customer_schema, normalized_phone
+from debt_customer_discounts_ext import (ensure_discount_schema, customer_discount,
+                                          customer_net_remaining)
 
 
 def debt_message_decision(row, policy):
@@ -55,6 +57,7 @@ def install_debt_collection(app, get_db, ensure_debts, ensure_whatsapp,
     def setup(db):
         ensure_debts(db)
         ensure_customer_schema(db)
+        ensure_discount_schema(db)
         ensure_whatsapp(db)
         db.execute('''CREATE TABLE IF NOT EXISTS debt_contact_policy (
             debt_id INTEGER PRIMARY KEY, policy TEXT NOT NULL DEFAULT 'pending',
@@ -490,7 +493,11 @@ def install_debt_collection(app, get_db, ensure_debts, ensure_whatsapp,
             label = ('فاتورة رقم ' + number if number else 'فاتورة قديمة بلا رقم مسجل')
             label += ' بتاريخ ' + (item['invoice_date'] or 'غير مدون')
             details.append((label,round(amount,2)))
-        total = round(sum(amount for _,amount in details),2)
+        gross = round(sum(amount for _,amount in details),2)
+        discount = customer_discount(db, row['customer_id'])
+        if discount > 0:
+            details.append(('خصم إجمالي حساب العميل', -discount))
+        total = round(max(0.0,gross - discount),2)
         canonical = db.execute('SELECT name FROM debt_customers WHERE id=?',
                                (row['customer_id'],)).fetchone()
         display_name = canonical['name'] if canonical else row['customer_name']
@@ -542,6 +549,9 @@ def install_debt_collection(app, get_db, ensure_debts, ensure_whatsapp,
         """
         p = db.execute('SELECT * FROM debt_customer_policy WHERE customer_id=?',(row['customer_id'],)).fetchone()
         decision = debt_message_decision(row, p)
+        if customer_net_remaining(db,row['customer_id']) <= 0:
+            flash('لا توجد مديونية مستحقة بعد الخصومات؛ لا يمكن فتح رسالة تحصيل.', 'warning')
+            return redirect(error_target)
         if not decision['can_send']:
             flash(decision['label'] + ' — لا يمكن فتح رسالة تحصيل لهذا العميل.', 'warning')
             return redirect(error_target)
@@ -600,6 +610,9 @@ def install_debt_collection(app, get_db, ensure_debts, ensure_whatsapp,
         policy = db.execute('SELECT * FROM debt_customer_policy WHERE customer_id=?',
                             (row['customer_id'],)).fetchone()
         decision = debt_message_decision(row, policy)
+        if customer_net_remaining(db,row['customer_id']) <= 0:
+            flash('لا توجد مديونية مستحقة بعد الخصومات؛ لا يمكن إرسال رسالة تحصيل.', 'warning')
+            return redirect(url_for('accounting_debts_branch', es=es))
         if not decision['can_send']:
             flash(decision['label'] + ' — لا يمكن فتح رسالة تحصيل لهذا العميل.', 'warning')
             return redirect(url_for('accounting_debts_branch', es=es))
@@ -697,7 +710,7 @@ def install_debt_collection(app, get_db, ensure_debts, ensure_whatsapp,
             try:
                 next_date = safe_date((request.form.get('followup_date') or '').strip())
                 promised = float(request.form.get('promised_amount') or 0)
-                if promised < 0 or promised > float(row['remaining_amount'] or 0):
+                if promised < 0 or promised > customer_net_remaining(db,row['customer_id']):
                     raise ValueError()
             except ValueError:
                 flash('تاريخ المتابعة أو مبلغ الوعد غير صالح.', 'danger')
@@ -757,9 +770,11 @@ def install_debt_collection(app, get_db, ensure_debts, ensure_whatsapp,
         manual_attempts = [x for x in manual_attempts if authorized(x['original_branch'])]
         return render_template('debt_collection_case.html',row=row,es=es,policy=policy,
           settings=settings,followups=followups,opened=opened,messages=messages,
-          related=related,related_total=sum(float(x['remaining_amount'] or 0) for x in related),
+          related=related,related_total=customer_net_remaining(db,row['customer_id']),
           prepared_message=prepared_for_customer(db,row),
           manual_attempts=manual_attempts,
           debt_confirm_token=_confirm_token(), current_username=session.get('username') or '',
           customer_display_name=canonical['name'] if canonical else row['customer_name'],
-          decision=debt_message_decision(row, policy), is_admin=admin())
+          decision=(debt_message_decision(row, policy) if customer_net_remaining(db,row['customer_id']) > 0 else
+                    {'label':'تم سداد / خصم كامل المديونية','can_send':False,'tone':'secondary'}),
+          is_admin=admin())

@@ -4560,6 +4560,7 @@ def accounting_debts_branch(es):
         return redirect(url_for("home"))
 
     DEBT_CUSTOMERS['setup']()  # safe lazy migration, never merges existing debts automatically
+    ensure_discount_schema(db)
     DEBT_CUSTOMER_ARCHIVE['setup']()  # reversible customer removal; ensures hidden files stay hidden
     debt_delete_token()  # only for the master administrator
     action = (request.form.get("action") or "").strip()
@@ -4692,7 +4693,7 @@ def accounting_debts_branch(es):
 
         elif action == "update":
             row_id = (request.form.get("id") or "").strip()
-            original = db.execute("SELECT es,mobile,customer_id FROM debts_ledger WHERE id=?",(row_id,)).fetchone() if row_id else None
+            original = db.execute("SELECT es,mobile,customer_id,remaining_amount FROM debts_ledger WHERE id=?",(row_id,)).fetchone() if row_id else None
             if not original or not has_debt_permission(original["es"]):
                 return render_template("no_permission.html"), 403
 
@@ -4708,6 +4709,11 @@ def accounting_debts_branch(es):
                     normalized_phone(mobile) != normalized_phone(db.execute(
                     'SELECT mobile FROM debts_ledger WHERE id=?',(row_id,)).fetchone()[0])):
                 flash("هذا العميل مرتبط بديون أخرى؛ لا يمكن تغيير الاسم أو الجوال من فاتورة واحدة. راجع الإدارة.", "danger")
+            elif original["customer_id"] and (
+                    customer_gross_remaining(db,original["customer_id"]) -
+                    float(original["remaining_amount"] or 0) + remaining_amount <
+                    customer_discount(db,original["customer_id"]) - 0.005):
+                flash("لا يمكن تعديل الفاتورة بحيث يصبح إجمالي الدين أقل من الخصومات المعتمدة للعميل.", "danger")
             else:
                 db.execute("""
                     UPDATE debts_ledger
@@ -4769,6 +4775,11 @@ def accounting_debts_branch(es):
                     return render_template("no_permission.html"), 403
                 elif request.form.get("confirm_delete") != f"DELETE:{row_id}":
                     flash("لم يتم تأكيد حذف الدين المحدد.", "danger")
+                elif original["customer_id"] and (
+                        customer_gross_remaining(db,original["customer_id"]) -
+                        float(original["remaining_amount"] or 0) <
+                        customer_discount(db,original["customer_id"]) - 0.005):
+                    flash("لا يمكن حذف الفاتورة قبل تصحيح خصم إجمالي حساب العميل.", "danger")
                 else:
                     ensure_debt_deleted_archive(db)
                     with db:
@@ -4872,6 +4883,7 @@ def accounting_debts_branch(es):
                  WHERE a.customer_id=debt_customers.id AND a.restored_at IS NULL)"""
         ).fetchall()
     }
+    discount_map = all_customer_discounts(db)
     grouped = {}
     for item in rows:
         cid = int(item["customer_id"] or 0)
@@ -4913,6 +4925,9 @@ def accounting_debts_branch(es):
     for group in customer_groups:
         group["branches"] = ", ".join(sorted(group["branches"]))
         group["debt_count"] = len(group["items"])
+        group["gross_remaining"] = round(group["remaining"], 2)
+        group["discount"] = discount_map.get(int(group["customer_id"] or 0), 0.0)
+        group["remaining"] = round(max(0.0,group["gross_remaining"] - group["discount"]), 2)
         if not group["items"]:
             group["representative"] = None
             group["decision"] = None
@@ -4930,11 +4945,16 @@ def accounting_debts_branch(es):
                 ),
             ),
         )
-        group["decision"] = debt_message_decisions.get(int(group["representative"]["id"]))
+        group["decision"] = (
+            {'can_send': False, 'tone': 'secondary',
+             'label': 'لا توجد مديونية بعد الخصم'}
+            if group["remaining"] <= 0 else
+            debt_message_decisions.get(int(group["representative"]["id"]))
+        )
 
     total_invoice = sum((r["invoice_total"] or 0) for r in rows)
     total_paid = sum((r["paid_amount"] or 0) for r in rows)
-    total_remaining = sum((r["remaining_amount"] or 0) for r in rows)
+    total_remaining = sum(group["remaining"] for group in customer_groups)
 
     edit_row = None
     edit_id = (request.args.get("edit_id") or "").strip()
@@ -5079,6 +5099,7 @@ def accounting_debts_detail(es, row_id):
 def accounting_debts_export(es):
     db = get_db()
     ensure_debts_ledger_schema(db)
+    ensure_discount_schema(db)
 
     es = (es or "").strip().upper()
     if es not in ["ALL", "ES1", "ES2", "ES3", "ADM"]:
@@ -5139,6 +5160,52 @@ def accounting_debts_export(es):
             r["created_at"],
             r["updated_at"],
         ])
+
+    # Invoice lines keep their original monetary amounts. Customer discounts
+    # are separate and must appear in the exported account summary, never
+    # be silently allocated to a dated invoice.
+    if es == "ALL":
+        ws_clients = wb.create_sheet("أرصدة العملاء")
+        ws_clients.append([
+            "رقم الملف", "اسم العميل", "رقم الجوال", "إجمالي الفواتير",
+            "إجمالي المسدد", "المتبقي قبل الخصم", "خصومات العميل",
+            "صافي الدين المستحق"
+        ])
+        customer_rows = db.execute("""SELECT c.id,c.name,c.mobile,
+             COALESCE(SUM(d.invoice_total),0) AS invoice,
+             COALESCE(SUM(d.paid_amount),0) AS paid,
+             COALESCE(SUM(d.remaining_amount),0) AS remaining
+             FROM debt_customers c
+             LEFT JOIN debts_ledger d ON d.customer_id=c.id
+             WHERE c.merged_into_customer_id IS NULL
+               AND NOT EXISTS (
+                 SELECT 1 FROM debt_customer_archives x
+                 WHERE x.customer_id=c.id AND x.restored_at IS NULL)
+             GROUP BY c.id ORDER BY c.id""").fetchall()
+        discounts = all_customer_discounts(db)
+        for client in customer_rows:
+            gross = round(float(client["remaining"] or 0),2)
+            credit = discounts.get(int(client["id"]),0.0)
+            ws_clients.append([
+                client["id"],client["name"],client["mobile"],
+                round(float(client["invoice"] or 0),2),
+                round(float(client["paid"] or 0),2),gross,credit,
+                round(max(0.0,gross-credit),2)
+            ])
+        ws_credits = wb.create_sheet("سجل خصومات العملاء")
+        ws_credits.append([
+            "رقم السجل", "رقم ملف العميل", "العملية", "المبلغ",
+            "رصيد الخصم قبل", "رصيد الخصم بعد",
+            "المستحق قبل", "المستحق بعد", "السبب", "الإدارة", "وقت التسجيل"
+        ])
+        for credit in db.execute("""SELECT * FROM debt_customer_discount_journal
+                                   ORDER BY id""").fetchall():
+            ws_credits.append([
+                credit["id"],credit["customer_id"],credit["action"],
+                credit["amount"],credit["old_discount"],credit["new_discount"],
+                credit["old_due"],credit["new_due"],credit["note"],
+                credit["performed_by"],credit["created_at"]
+            ])
 
     output = BytesIO()
     wb.save(output)
@@ -6477,6 +6544,13 @@ DEBT_REGISTER = install_debt_register(app, get_db, ensure_debts_ledger_schema,
 # Independent, administration-managed customer invoices and balance adjustments.
 from debt_admin_ext import install_debt_admin
 DEBT_ADMIN = install_debt_admin(app, get_db, ensure_debts_ledger_schema, MASTER_USERNAME)
+
+# Customer-level credit adjustments, separate from dated invoice amounts.
+from debt_customer_discounts_ext import (
+    install_customer_discounts, ensure_discount_schema, customer_discount,
+    customer_gross_remaining, customer_discounts as all_customer_discounts)
+DEBT_CUSTOMER_DISCOUNTS = install_customer_discounts(
+    app, get_db, ensure_debts_ledger_schema, MASTER_USERNAME)
 
 # Reversible administration-only removal and restoration of whole customer files.
 from debt_customer_archive_ext import install_customer_archive

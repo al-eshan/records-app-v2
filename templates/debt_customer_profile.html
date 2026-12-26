@@ -10,11 +10,38 @@
     </div>
   </div>
   <div class="row g-3 mb-3">
-    <div class="col-md-4"><div class="tile-card"><div class="small text-muted">إجمالي مبالغ الفواتير</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.invoice)}} ريال</div></div></div>
-    <div class="col-md-4"><div class="tile-card"><div class="small text-muted">إجمالي المسدد سابقًا</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.paid)}} ريال</div></div></div>
-    <div class="col-md-4"><div class="tile-card"><div class="small text-muted">إجمالي الفواتير المستحقة</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.remaining)}} ريال</div></div></div>
+    <div class="col-md-3"><div class="tile-card"><div class="small text-muted">إجمالي مبالغ الفواتير</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.invoice)}} ريال</div></div></div>
+    <div class="col-md-3"><div class="tile-card"><div class="small text-muted">إجمالي المسدد سابقًا</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.paid)}} ريال</div></div></div>
+    <div class="col-md-3"><div class="tile-card"><div class="small text-muted">خصومات إجمالي العميل</div><div class="fs-5 fw-bold text-warning">− {{'%.2f'|format(totals.discount)}} ريال</div></div></div>
+    <div class="col-md-3"><div class="tile-card"><div class="small text-muted">إجمالي الدين المستحق بعد الخصم</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.remaining)}} ريال</div></div></div>
   </div>
   {% if is_admin %}
+  <div class="tile-card mb-3">
+    <h5>خصم من إجمالي مديونية العميل — الإدارة</h5>
+    <p class="text-muted small">الخصم هنا من مجموع المديونية المتبقية لجميع الفواتير، ولا يغير قيمة أو تاريخ أو المتبقي المسجل داخل أي فاتورة. يمكنك تصحيح الخصم بسجل مستقل.</p>
+    <div class="small mb-2">قبل الخصومات: <strong>{{'%.2f'|format(totals.gross_remaining)}} ريال</strong> |
+      الخصومات: <strong>{{'%.2f'|format(totals.discount)}} ريال</strong> |
+      المبلغ المطلوب: <strong>{{'%.2f'|format(totals.remaining)}} ريال</strong>
+    </div>
+    <form method="post" action="{{url_for('debt_admin_customer_discount',customer_id=customer.id)}}"
+          class="row g-2 align-items-end"
+          onsubmit="return confirm('تأكيد تسجيل الخصم أو إلغائه على إجمالي العميل دون تعديل الفواتير؟');">
+      <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
+      <input type="hidden" name="request_id" value="{{customer_discount_nonce}}">
+      <div class="col-md-3">
+        <label class="form-label">مبلغ الخصم (ريال)</label>
+        <input name="amount" type="number" min=".01" step=".01" class="form-control" required>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label">سبب الخصم / التصحيح</label>
+        <input name="note" class="form-control" maxlength="300" placeholder="مثال: تسوية مع العميل (اختياري)">
+      </div>
+      <div class="col-md-4 d-flex gap-2">
+        <button class="btn btn-warning flex-fill" name="operation" value="discount">− خصم من الإجمالي</button>
+        <button class="btn btn-outline-secondary flex-fill" name="operation" value="reversal">إلغاء جزء من الخصم</button>
+      </div>
+    </form>
+  </div>
   <div class="tile-card mb-3">
     <h5>+ إضافة فاتورة يدويًا — الإدارة</h5>
     <form method="post" action="{{url_for('debt_admin_add_invoice',customer_id=customer.id)}}" class="row g-2 align-items-end">
@@ -30,7 +57,7 @@
     <h5 class="mb-3">جميع فواتير العميل — مرتبة حسب تاريخ الفاتورة</h5>
     <p class="text-muted small">تظهر فواتير العميل في جدول واحد، بما فيها الفواتير المسجلة سابقًا في الفروع المختلفة.</p>
     <div class="table-responsive"><table class="table table-bordered align-middle text-center">
-      <thead><tr><th>رقم الفاتورة</th><th>تاريخ الفاتورة</th><th>مبلغ الفاتورة</th><th>المسدد</th><th>المستحق</th><th>التواصل والإجراءات</th></tr></thead>
+      <thead><tr><th>رقم الفاتورة</th><th>تاريخ الفاتورة</th><th>مبلغ الفاتورة</th><th>المسدد</th><th>المتبقي من الفاتورة قبل الخصم</th><th>التواصل والإجراءات</th></tr></thead>
       <tbody>
         {% for row in debts %}
           <tr><td><strong>{{row.invoice_no or 'قديم — بدون رقم'}}</strong>
@@ -47,7 +74,7 @@
                  <a class="btn btn-sm btn-outline-secondary" href="{{url_for('accounting_debts_detail',es=row.es,row_id=row.id)}}">تفاصيل</a>
                </div>
                {% if is_admin %}
-               <details class="text-end mt-2"><summary class="small" style="cursor:pointer">تعديل الفاتورة والمبلغ</summary>
+               <details class="text-end mt-2"><summary class="small" style="cursor:pointer">رقم وتاريخ الفاتورة / إضافة مبلغ / تسجيل سداد</summary>
                <div class="border rounded p-2 mt-2">
                  <form method="post" action="{{url_for('debt_admin_edit_invoice',customer_id=customer.id,invoice_id=row.id)}}" class="mb-2">
                    <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
@@ -57,11 +84,10 @@
                  </form>
                  <form method="post" action="{{url_for('debt_admin_adjust_invoice',customer_id=customer.id,invoice_id=row.id)}}" class="mb-2">
                    <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
-                   <label class="form-label small">المبلغ المراد إضافته أو حذفه</label>
+                   <label class="form-label small">إضافة مبلغ إلى الفاتورة (الخصم من إجمالي العميل بالأعلى)</label>
                    <input name="amount" type="number" min=".01" step=".01" class="form-control form-control-sm mb-1" required>
                    <input name="note" class="form-control form-control-sm mb-1" maxlength="300" placeholder="سبب التعديل (اختياري)">
-                   <div class="d-flex gap-1 flex-wrap"><button class="btn btn-success btn-sm" name="operation" value="increase">+ إضافة مبلغ</button>
-                   <button class="btn btn-outline-warning btn-sm" name="operation" value="decrease">− حذف مبلغ</button></div>
+                   <div class="d-flex gap-1 flex-wrap"><button class="btn btn-success btn-sm" name="operation" value="increase">+ إضافة مبلغ على الفاتورة</button></div>
                  </form>
                  <form method="post" action="{{url_for('debt_admin_payment',customer_id=customer.id,invoice_id=row.id)}}" class="mb-2 border-top pt-2">
                    <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
@@ -86,8 +112,25 @@
       </tbody>
     </table></div>
   </div>
+  {% if is_admin and customer_discount_history %}
+  <div class="tile-card mb-3">
+    <h5>سجل خصومات إجمالي العميل وتصحيحها</h5>
+    <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
+      <thead><tr><th>التاريخ</th><th>العملية</th><th>المبلغ</th><th>الخصومات قبل</th><th>الخصومات بعد</th><th>المستحق بعد</th><th>السبب</th><th>المسؤول</th></tr></thead>
+      <tbody>{% for c in customer_discount_history %}<tr>
+        <td>{{c.created_at}}</td>
+        <td>{{'خصم من الإجمالي' if c.action=='discount' else 'إلغاء خصم'}}</td>
+        <td>{{'%.2f'|format(c.amount)}}</td>
+        <td>{{'%.2f'|format(c.old_discount)}}</td>
+        <td>{{'%.2f'|format(c.new_discount)}}</td>
+        <td>{{'%.2f'|format(c.new_due)}}</td>
+        <td>{{c.note or '-'}}</td><td>{{c.performed_by}}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  {% endif %}
   {% if is_admin and invoice_history %}
-  <div class="tile-card mb-3"><h5>سجل إضافات وخصومات المبالغ</h5>
+  <div class="tile-card mb-3"><h5>سجل إضافات المبالغ القديمة على الفواتير</h5>
   <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
     <thead><tr><th>التاريخ</th><th>الفاتورة (معرّف داخلي)</th><th>العملية</th><th>المبلغ</th><th>المستحق قبل</th><th>المستحق بعد</th><th>المسؤول</th></tr></thead>
     <tbody>{% for h in invoice_history %}<tr>
