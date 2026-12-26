@@ -126,6 +126,55 @@ def install_private_notes(app, get_db, master_username):
                 return redirect(url_for('private_notes'))
             if not row:
                 return render_template('no_permission.html'), 403
+            if action == 'reset_pin':
+                # An administrator who forgot the separate PIN can reset it
+                # only by re-authenticating with their CURRENT account password.
+                # This remains available during the ordinary PIN lockout.
+                now = int(time.time())
+                reset_key = master_username + ':private-pin-reset'
+                reset_attempt = db.execute('''SELECT failures,locked_until
+                    FROM private_notes_pin_attempts WHERE username=?''',
+                    (reset_key,)).fetchone()
+                if reset_attempt and int(reset_attempt['locked_until']) > now:
+                    flash('تم إيقاف إعادة التعيين مؤقتًا بسبب محاولات كلمة مرور غير صحيحة.', 'danger')
+                    return redirect(url_for('private_notes'))
+                account = db.execute('''SELECT password_hash FROM users
+                    WHERE id=? AND username=?''',
+                    (session.get('user_id'), master_username)).fetchone()
+                account_password = request.form.get('account_password', '')
+                if not account or not account_password or not check_password_hash(
+                        account['password_hash'], account_password):
+                    # A completed lockout restarts the password-attempt count.
+                    failures = (int(reset_attempt['failures']) + 1
+                                if reset_attempt and not int(reset_attempt['locked_until'])
+                                else 1)
+                    locked_until = now + LOCK_SECONDS if failures >= MAX_ATTEMPTS else 0
+                    with db:
+                        db.execute('''INSERT INTO private_notes_pin_attempts
+                            (username,failures,locked_until) VALUES (?,?,?)
+                            ON CONFLICT(username) DO UPDATE SET
+                              failures=excluded.failures,locked_until=excluded.locked_until''',
+                            (reset_key, failures, locked_until))
+                    flash('كلمة مرور حساب الإدارة غير صحيحة.' if not locked_until else
+                          'تجاوزت محاولات التحقق من كلمة المرور؛ تم إيقاف إعادة التعيين مؤقتًا.', 'danger')
+                    return redirect(url_for('private_notes'))
+                new_pin = request.form.get('new_pin', '')
+                if not pin_ok(new_pin) or new_pin != request.form.get('confirm_pin', ''):
+                    flash('أدخل رقمًا سريًا جديدًا من 6 إلى 12 رقمًا مع تأكيد مطابقته.', 'danger')
+                    return redirect(url_for('private_notes'))
+                with db:
+                    changed = db.execute('''UPDATE private_notes_config
+                        SET pin_hash=?,changed_at=datetime('now') WHERE id=1''',
+                        (generate_password_hash(new_pin, method='scrypt'),)).rowcount
+                    if changed != 1:
+                        raise RuntimeError('Private PIN configuration was not updated.')
+                    db.execute('DELETE FROM private_notes_pin_attempts WHERE username IN (?,?)',
+                               (master_username, reset_key))
+                # All existing unlock grants are invalidated by the hash change.
+                session.pop('_private_notes_grant', None)
+                session.pop('_private_notes_until', None)
+                flash('تم تعيين رقم سري جديد. ملاحظاتك السابقة محفوظة كما هي.', 'success')
+                return redirect(url_for('private_notes'))
             if action == 'unlock':
                 fail = attempts(db)
                 if fail and int(fail['locked_until']) > int(time.time()):

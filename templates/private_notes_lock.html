@@ -26,6 +26,21 @@
           <input class="form-control mb-3" type="password" name="pin" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" minlength="6" autocomplete="off" required autofocus {% if locked %}disabled{% endif %}>
           <button class="btn btn-dark w-100" type="submit" {% if locked %}disabled{% endif %}>فتح الملاحظات</button>
         </form>
+        <details class="mt-4 border rounded p-3">
+          <summary class="fw-semibold" style="cursor:pointer">نسيت الرقم السري؟ إعادة تعيينه</summary>
+          <p class="small text-muted mt-2">يمكن لحساب الإدارة الرئيسي تعيين رقم جديد باستخدام كلمة مرور الدخول إلى برنامج آل عِشان. لا تُحذف الملاحظات عند إعادة التعيين، ويمكن استخدام هذا الخيار حتى أثناء إيقاف المحاولات مؤقتًا.</p>
+          <form method="post" autocomplete="off" class="mt-3">
+            <input type="hidden" name="csrf_token" value="{{csrf_token}}">
+            <input type="hidden" name="action" value="reset_pin">
+            <label class="form-label">كلمة مرور حساب الإدارة الرئيسي</label>
+            <input class="form-control mb-3" type="password" name="account_password" autocomplete="current-password" required>
+            <label class="form-label">الرقم السري الجديد للتطبيق الخاص</label>
+            <input class="form-control mb-3" type="password" name="new_pin" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" autocomplete="new-password" required>
+            <label class="form-label">تأكيد الرقم السري الجديد</label>
+            <input class="form-control mb-3" type="password" name="confirm_pin" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" autocomplete="new-password" required>
+            <button class="btn btn-outline-primary w-100" type="submit">تعيين رقم سري جديد</button>
+          </form>
+        </details>
       {% endif %}
       <p class="small text-muted mb-0 mt-3">الوصول للملاحظات خاص بحساب الإدارة الرئيسي، بالإضافة إلى الرقم السري المستقل. يتوقف فتحها تلقائيًا بعد 15 دقيقة.</p>
     </div>
