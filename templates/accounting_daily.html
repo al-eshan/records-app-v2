@@ -103,6 +103,21 @@
           {% endif %}
         </div>
 
+        {% if kind == 'MAINT' and header and header.financial_approval_status == 'rejected' %}
+          <div class="alert alert-danger mt-3 mb-0">
+            <strong>🔔 رفضت الإدارة محاسبة هذا اليوم، وما زالت تحت المعالجة.</strong>
+            <div class="small mt-2">
+              {% if header.financial_approval_by %}بواسطة: {{ header.financial_approval_by }}{% endif %}
+              {% if header.financial_approval_updated_at %} — بتاريخ: {{ header.financial_approval_updated_at }}{% endif %}
+            </div>
+            {% if header.financial_approval_note %}
+              <div class="mt-2" style="white-space:pre-line;overflow-wrap:anywhere"><strong>سبب الرفض:</strong> {{ header.financial_approval_note }}</div>
+            {% else %}
+              <div class="small mt-2">لم تُسجّل الإدارة سببًا محددًا للرفض.</div>
+            {% endif %}
+            <a href="{{ url_for('maintenance_rejection_alerts') }}" class="btn btn-outline-danger btn-sm mt-2">جميع تنبيهات الصيانة</a>
+          </div>
+        {% endif %}
         {% if legacy_read_only %}
           <div class="alert alert-info mt-3 mb-0 edit-lock-alert">
             🔒 هذا سجل بالنظام المحاسبي القديم. يحافظ عرض المحاسبة الحالية على المبالغ الأصلية.
@@ -258,6 +273,15 @@
               مرفوض وتحت المعالجة
             </button>
           </div>
+          {% if kind == 'MAINT' and can_finance_approve and header %}
+            <div class="mt-3">
+              <label class="form-label fw-bold" for="finance-rejection-note">سبب رفض محاسبة الصيانة (اختياري)</label>
+              <textarea class="form-control" id="finance-rejection-note"
+                        name="financial_approval_note" rows="2" maxlength="500"
+                        placeholder="اكتب الملاحظات المطلوب تصحيحها للموظف...">{{ header.financial_approval_note or '' }}</textarea>
+              <div class="small text-muted mt-1">يظهر السبب في تنبيهات صيانة السيارات عند الضغط على «مرفوض وتحت المعالجة».</div>
+            </div>
+          {% endif %}
           {% if not header %}
             <div class="small text-muted mt-2">احفظ المحاسبة اليومية أولاً، ثم اختر حالة اعتماد الإدارة المالية.</div>
           {% elif not can_finance_approve %}

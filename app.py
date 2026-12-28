@@ -3364,6 +3364,7 @@ def ensure_daily_accounting_schema(db):
           financial_approval_status TEXT NOT NULL DEFAULT '',
           financial_approval_updated_at TEXT,
           financial_approval_by TEXT,
+          financial_approval_note TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL DEFAULT (datetime('now')),
           updated_at TEXT,
           UNIQUE(es, day_date)
@@ -3432,6 +3433,8 @@ def ensure_daily_accounting_schema(db):
         db.execute("ALTER TABLE daily_header ADD COLUMN financial_approval_updated_at TEXT")
     if "financial_approval_by" not in cols:
         db.execute("ALTER TABLE daily_header ADD COLUMN financial_approval_by TEXT")
+    if "financial_approval_note" not in cols:
+        db.execute("ALTER TABLE daily_header ADD COLUMN financial_approval_note TEXT NOT NULL DEFAULT ''")
 
     # v2 ledger: existing days remain version 1, and are never rewritten by migration.
     if "ledger_version" not in cols:
@@ -3655,17 +3658,25 @@ def accounting_daily(kind):
             flash("احفظ المحاسبة اليومية أولاً قبل اعتماد الإدارة المالية.", "warning")
             return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
 
+        # A reason is recorded for workshop rejection, not for ES1/2/3;
+        # settling the day clears any previous rejection reason.
+        rejection_note = (
+            (request.form.get("financial_approval_note") or "").strip()[:500]
+            if kind == "MAINT" and approval_status == "rejected" else ""
+        )
         db.execute(
             """
             UPDATE daily_header
                SET financial_approval_status=?,
                    financial_approval_updated_at=datetime('now'),
-                   financial_approval_by=?
+                   financial_approval_by=?,
+                   financial_approval_note=?
              WHERE id=?
             """,
             (
                 approval_status,
                 session.get("username") or "",
+                rejection_note,
                 approval_header["id"],
             ),
         )
@@ -4309,11 +4320,42 @@ def accounting_movements(kind):
         overall=overall,
     )
 # Dedicated workshop accounting (MAINT uses existing ledger tables and calculations).
+def _maintenance_rejected_accounting(limit=None):
+    """Open workshop-only rejections. Never include ES1/ES2/ES3."""
+    db = get_db()
+    ensure_daily_accounting_schema(db)
+    count = db.execute("""SELECT COUNT(*) FROM daily_header
+        WHERE es='MAINT' AND financial_approval_status='rejected'""").fetchone()[0]
+    sql = """SELECT day_date, financial_approval_updated_at,
+                    financial_approval_by, financial_approval_note
+             FROM daily_header
+             WHERE es='MAINT' AND financial_approval_status='rejected'
+             ORDER BY COALESCE(financial_approval_updated_at, day_date) DESC,
+                      day_date DESC"""
+    if limit is None:
+        rows = db.execute(sql).fetchall()
+    else:
+        rows = db.execute(sql + " LIMIT ?", (int(limit),)).fetchall()
+    return int(count), [dict(row) for row in rows]
+
+
 @app.route("/maintenance")
 @login_required
 @maintenance_required
 def maintenance_home():
-    return render_template("maintenance_home.html", today=date.today().isoformat())
+    rejected_count, rejected_days = _maintenance_rejected_accounting(limit=5)
+    return render_template("maintenance_home.html",
+                           today=date.today().isoformat(),
+                           rejected_count=rejected_count, rejected_days=rejected_days)
+
+
+@app.route("/maintenance/rejection-alerts")
+@login_required
+@maintenance_required
+def maintenance_rejection_alerts():
+    rejected_count, rejected_days = _maintenance_rejected_accounting()
+    return render_template("maintenance_rejection_alerts.html",
+                           rejected_count=rejected_count, rejected_days=rejected_days)
 
 
 @app.route("/maintenance/daily", methods=["GET", "POST"])
