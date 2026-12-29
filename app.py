@@ -4994,6 +4994,14 @@ def accounting_debts_branch(es):
             debt_message_decisions.get(int(group["representative"]["id"]))
         )
 
+    # Customer file order is independent of invoice creation, payment or
+    # communication activity. Larger file numbers stay at the top.
+    # Legacy orphan invoices without a customer file are placed last.
+    customer_groups.sort(
+        key=lambda group: int(group["customer_id"] or 0),
+        reverse=True,
+    )
+
     total_invoice = sum((r["invoice_total"] or 0) for r in rows)
     total_paid = sum((r["paid_amount"] or 0) for r in rows)
     total_remaining = sum(group["remaining"] for group in customer_groups)

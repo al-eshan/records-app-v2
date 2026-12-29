@@ -394,7 +394,7 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
              WHERE c.merged_into_customer_id IS NULL
                AND NOT EXISTS (SELECT 1 FROM debt_customer_archives a
                  WHERE a.customer_id=c.id AND a.restored_at IS NULL)
-             GROUP BY c.id ORDER BY c.name LIMIT 3000'''
+             GROUP BY c.id ORDER BY c.id DESC LIMIT 3000'''
         all_customers=db.execute(query,allowed).fetchall()
         if q:
             # Evaluate the filter AFTER aggregating. A search for an old alias
