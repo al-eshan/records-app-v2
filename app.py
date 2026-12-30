@@ -3549,7 +3549,13 @@ def _can_edit_accounting_day(day_date: str, perms: dict):
 DAILY_LINE_CATEGORIES = (
     "cash_sales", "inputs", "cash_returns", "debt", "payment", "tamara", "emkan",
     "petty", "mada", "bank_transfers", "cash_received",
+    # MAINT-specific explicit classes; never accepted by ES1/ES2/ES3.
+    "credit_sales", "debt_collection_cash", "cash_in", "supplier_refund_cash",
 )
+MAINT_ONLY_LINE_CATEGORIES = {
+    "cash_sales", "credit_sales", "debt_collection_cash", "cash_in",
+    "supplier_refund_cash",
+}
 
 
 def _daily_v2_sums(lines):
@@ -3578,10 +3584,21 @@ def _daily_v2_totals(header, lines, kind=""):
     # Cash sales are entered explicitly; adding the cash drawer delta would
     # otherwise count those sales twice. Spare-parts branches retain their formula.
     drawer_delta = 0.0 if kind == "MAINT" else cash_end - cash_start
-    total_overall = (drawer_delta + cash_received + tamara + cash_sales + mada + bank_transfers
-                     + sums["inputs"] + general + sums["petty"] + sums["cash_returns"])
+    if kind == "MAINT":
+        # Workshop payment channels are sales; owner cash collection is a
+        # custody transfer and must NOT be counted as new revenue.
+        # The legacy 'debt' category is ambiguous, so it is not silently
+        # treated as credit sales. Use the explicit credit_sales category.
+        total_overall = (cash_sales + mada + bank_transfers + tamara +
+                         sums["credit_sales"] - sums["cash_returns"])
+    else:
+        # ES1/ES2/ES3: retain exactly the existing branch arithmetic.
+        total_overall = (drawer_delta + cash_received + tamara + cash_sales + mada +
+                         bank_transfers + sums["inputs"] + general + sums["petty"] +
+                         sums["cash_returns"])
     return dict(inputs=sums["inputs"], cash_returns=sums["cash_returns"],
-                cash_sales=cash_sales,
+                cash_sales=cash_sales, credit_sales=sums["credit_sales"] if kind == "MAINT" else 0.0,
+                debt_collection_cash=sums["debt_collection_cash"] if kind == "MAINT" else 0.0,
                 tamara=tamara, general=general, petty=sums["petty"],
                 cash_start=cash_start, cash_end=cash_end,
                 cash_diff=cash_end-cash_start+cash_received,
@@ -3735,7 +3752,8 @@ def accounting_daily(kind):
         for category, description, amount_raw in zip(categories, descriptions, amounts):
             category = (category or "").strip()
             description = (description or "").strip()[:300]
-            if category not in DAILY_LINE_CATEGORIES or (category == "cash_sales" and kind != "MAINT"):
+            if (category not in DAILY_LINE_CATEGORIES or
+                    (category in MAINT_ONLY_LINE_CATEGORIES and kind != "MAINT")):
                 flash("حالة العملية غير متاحة لهذا القسم.", "danger")
                 return redirect(url_for("maintenance_daily", date=day_date) if kind == "MAINT" else url_for("accounting_daily", kind=kind, date=day_date))
             if not (description or (amount_raw or "").strip()):
@@ -3750,6 +3768,22 @@ def accounting_daily(kind):
             line_items.append((category, description, amount))
 
         sums = _daily_v2_sums([{"category": c, "amount": v} for c, _, v in line_items])
+        if kind == "MAINT":
+            # Existing 'cash_received' records are historical owner withdrawals;
+            # do not let anyone create or increase them after the new audited
+            # handover workflow. Preserve existing rows for old dates.
+            old_withdrawn = 0.0
+            if legacy_header:
+                if int(legacy_header["ledger_version"] or 1) == 2:
+                    old_withdrawn = float(db.execute("""
+                        SELECT COALESCE(SUM(amount),0) FROM daily_line_items
+                         WHERE header_id=? AND category='cash_received'
+                    """, (legacy_header["id"],)).fetchone()[0] or 0)
+                else:
+                    old_withdrawn = float(legacy_header["cash_received"] or 0)
+            if sums["cash_received"] > old_withdrawn + 0.005:
+                flash("استلام نقدية المالك الجديد يُسجل عبر صفحة عهدة النقد ويُعتمد من الإدارة. لا تضف سحبًا جديدًا في العمليات اليومية.", "danger")
+                return redirect(url_for("maintenance_daily", date=day_date))
         # Recheck the legacy record under the transaction before any write.
         with db:
             current_header = db.execute(
@@ -3903,6 +3937,8 @@ def accounting_daily(kind):
         edit_deadline=edit_deadline,
         can_finance_approve=can_finance_approve,
         can_legacy_edit=bool(legacy_read_only and _is_accounting_admin_editor(perms)),
+        maintenance_day=(MAINT_FINANCE["summary"](db,day_date,day_date)
+                         if kind=="MAINT" else None),
     )
 
 
@@ -4286,8 +4322,12 @@ def accounting_movements(kind):
         + overall_cash_returns
     ) - overall_cash_start
     if kind == "MAINT":
-        # Aggregate displayed day totals so the workshop report uses exactly
-        # the same cash-sales-only calculation (including mixed legacy days).
+        # A period's opening/closing drawer balances are NOT sums of every
+        # day's opening/closing cash. Use earliest and latest recorded days.
+        overall_cash_start = rows[-1]["cash_start"] if rows else 0.0
+        overall_cash_end = rows[0]["cash_end"] if rows else 0.0
+        # Legacy rows retain their historic totals and are flagged separately
+        # on the MAINT-only audited report.
         overall_total_overall = sum(row["total_overall"] for row in rows)
 
     overall_error = overall_total_overall - overall_total_in_enjaz
@@ -4318,8 +4358,12 @@ def accounting_movements(kind):
         approval_filter=approval_filter,
         rows=rows,
         overall=overall,
+        maintenance_summary=(MAINT_FINANCE["summary"](db,date_from,date_to)
+                             if kind=="MAINT" else None),
     )
-# Dedicated workshop accounting (MAINT uses existing ledger tables and calculations).
+# Workshop (MAINT) shares the existing daily-entry storage but uses its own
+# sales, cash custody and financial reports. ES1/ES2/ES3 are unaffected.
+
 def _maintenance_rejected_accounting(limit=None):
     """Open workshop-only rejections. Never include ES1/ES2/ES3."""
     db = get_db()
@@ -6612,6 +6656,11 @@ DEBT_CUSTOMER_ARCHIVE = install_customer_archive(app, get_db,
 from private_notes_ext import install_private_notes
 PRIVATE_NOTES = install_private_notes(app, get_db, MASTER_USERNAME)
 
+
+# Workshop-only custody approval, costs and period reports.
+from maintenance_finance_ext import install_maintenance_finance
+MAINT_FINANCE = install_maintenance_finance(
+    app, get_db, ensure_daily_accounting_schema, _maintenance_access, MASTER_USERNAME)
 
 # Separate document libraries for business records and employee contracts.
 # Permissions are verified on every route; bytes stay inside the SQLite DB.

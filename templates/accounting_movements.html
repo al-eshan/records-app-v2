@@ -110,15 +110,28 @@
         </div>
       </form>
 
+      {% if kind == 'MAINT' and maintenance_summary %}
+      <div class="alert alert-info mb-3 mt-3">
+        <strong>📊 تقرير صيانة السيارات للفترة</strong> —
+        المبيعات المسجلة: {{'%.2f'|format(maintenance_summary.sales)}} ريال،
+        صافي المبيعات بعد المرتجعات: <strong>{{'%.2f'|format(maintenance_summary.sales_net)}} ريال</strong>،
+        تسليم المالك المعتمد: {{'%.2f'|format(maintenance_summary.approved_owner_withdrawals)}} ريال،
+        التكاليف المدخلة: {{'%.2f'|format(maintenance_summary.registered_costs)}} ريال.
+        <a class="btn btn-outline-primary btn-sm ms-2" href="{{url_for('maintenance_financial_summary',period='custom',**{'from':date_from,'to':date_to})}}">تقرير مالي تفصيلي</a>
+      </div>
+      {% if maintenance_summary.legacy_days %}
+      <div class="alert alert-warning">تتضمن الفترة {{maintenance_summary.legacy_days}} سجلات قديمة. مبيعاتها غير قابلة للاستخراج بدقة وتظهر منفصلة في التقرير التفصيلي.</div>
+      {% endif %}
+      {% endif %}
       <div class="totals-grid">
 
         <div class="totals-card p-3">
-          <div class="small text-muted">إجمالي صندوق البداية</div>
+          <div class="small text-muted">{{ 'صندوق بداية أول يوم مسجل بالفترة' if kind == 'MAINT' else 'إجمالي صندوق البداية' }}</div>
           <div class="fs-5 fw-bold">{{ '%.2f'|format(overall.cash_start) }}</div>
         </div>
 
         <div class="totals-card p-3">
-          <div class="small text-muted">إجمالي صندوق النهاية</div>
+          <div class="small text-muted">{{ 'صندوق نهاية آخر يوم مسجل بالفترة' if kind == 'MAINT' else 'إجمالي صندوق النهاية' }}</div>
           <div class="fs-5 fw-bold">{{ '%.2f'|format(overall.cash_end) }}</div>
         </div>
 
@@ -130,7 +143,7 @@
         {% endif %}
 
         <div class="totals-card p-3">
-          <div class="small text-muted">إجمالي الكاش المستلم</div>
+          <div class="small text-muted">{{ 'استلامات المالك القديمة (ليست إيرادًا)' if kind == 'MAINT' else 'إجمالي الكاش المستلم' }}</div>
           <div class="fs-5 fw-bold">{{ '%.2f'|format(overall.cash_received) }}</div>
         </div>
 
@@ -184,7 +197,7 @@
         {% endif %}
 
         <div class="totals-card p-3">
-          <div class="small text-muted">الإجمالي الكلي</div>
+          <div class="small text-muted">{{ 'صافي مبيعات مسجلة في النظام الجديد' if kind == 'MAINT' else 'الإجمالي الكلي' }}</div>
           <div class="fs-5 fw-bold">{{ '%.2f'|format(overall.total_overall) }}</div>
         </div>
 
@@ -207,7 +220,7 @@
                 <th>صندوق البداية</th>
                 <th>صندوق النهاية</th>
                 {% if kind != 'MAINT' %}<th>فرق الصندوق</th>{% endif %}
-                <th>الكاش المستلم</th>
+                <th>{{ 'استلام المالك القديم' if kind == 'MAINT' else 'الكاش المستلم' }}</th>
                 <th>مدفوعات تمارا وإمكان</th>
                 {% if kind == 'MAINT' %}<th>المبيعات النقدية</th>{% endif %}
                 <th>مدفوعات الشبكة mada</th>
@@ -217,7 +230,7 @@
                 <th>المدفوعات الآجلة وسدادها</th>
                 <th>مصروفات نثرية</th>
                 {% if kind != 'MAINT' %}<th>الإجمالي الكلي في إنجاز</th>{% endif %}
-                <th>الإجمالي الكلي</th>
+                <th>{{ 'مبيعات مسجلة / إجمالي قديم' if kind == 'MAINT' else 'الإجمالي الكلي' }}</th>
                 {% if kind != 'MAINT' %}<th>الخطأ</th>{% endif %}
                 <th>إجراء</th>
               </tr>
@@ -307,7 +320,7 @@
               {% if kind != 'MAINT' %}
               <div><div class="k">فرق الصندوق</div><div class="v">{{ '%.2f'|format(r.cash_diff or 0) }}</div></div>
               {% endif %}
-              <div><div class="k">الكاش المستلم</div><div class="v">{{ '%.2f'|format(r.cash_received or 0) }}</div></div>
+              <div><div class="k">{{ 'استلام المالك القديم' if kind == 'MAINT' else 'الكاش المستلم' }}</div><div class="v">{{ '%.2f'|format(r.cash_received or 0) }}</div></div>
               <div><div class="k">تمارا وإمكان</div><div class="v">{{ '%.2f'|format(r.tamara or 0) }}</div></div>
               {% if kind == 'MAINT' %}
               <div><div class="k">المبيعات النقدية</div><div class="v">{{ '%.2f'|format(r.cash_sales or 0) }}</div></div>
@@ -321,7 +334,7 @@
               {% if kind != 'MAINT' %}
               <div><div class="k">إجمالي إنجاز</div><div class="v">{{ '%.2f'|format(r.total_in_enjaz or 0) }}</div></div>
               {% endif %}
-              <div><div class="k">الإجمالي الكلي</div><div class="v">{{ '%.2f'|format(r.total_overall or 0) }}</div></div>
+              <div><div class="k">{{ 'مبيعات مسجلة / إجمالي قديم' if kind == 'MAINT' else 'الإجمالي الكلي' }}</div><div class="v">{{ '%.2f'|format(r.total_overall or 0) }}</div></div>
 
               {% if kind != 'MAINT' %}
               <div style="grid-column: 1 / -1;">

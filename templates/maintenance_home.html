@@ -52,6 +52,10 @@
       <p class="mb-0 mt-3 text-success">✅ لا توجد محاسبات صيانة مرفوضة حاليًا.</p>
     {% endif %}
   </section>
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <a class="btn btn-outline-primary" href="{{url_for('maintenance_cash_custody')}}">🔐 تسليم النقد للمالك وعهدة الورشة</a>
+    <a class="btn btn-outline-success" href="{{url_for('maintenance_financial_summary',period='month')}}">📊 تقارير اليوم والشهر والسنة</a>
+  </div>
   <div class="maintenance-grid">
     <a href="{{ url_for('maintenance_daily', date=today) }}" class="maintenance-tile">
       <div class="maintenance-icon">🧾</div>

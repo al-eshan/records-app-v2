@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+.maint-report{max-width:1250px;margin:12px auto;direction:rtl}
+.maint-report .mr-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:12px;margin:18px 0}
+.maint-report .mr-card{padding:18px;border:1px solid rgba(150,150,150,.25);border-radius:14px;background:rgba(40,48,60,.08)}
+.maint-report .mr-card strong{display:block;font-size:1.35rem}
+.maint-report .mr-card small{opacity:.8}
+.maint-report .mr-table{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.maint-report .mr-table table{min-width:760px}
+</style>
+<div class="page-tiles maint-report">
+  <div class="page-titlebar d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+    <div><h3>📊 التقارير المالية — صيانة السيارات</h3><p class="text-muted mb-0">التقارير محصورة على MAINT. المبالغ المحصلة من المالك تحويلات عهدة ولا تدخل المبيعات.</p></div>
+    <div class="d-flex flex-wrap gap-2"><a class="btn btn-secondary" href="{{url_for('maintenance_home')}}">رجوع للصيانة</a><a class="btn btn-outline-primary" href="{{url_for('maintenance_cash_custody')}}">خزينة المالك</a></div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap mb-3">
+    <a class="btn {{'btn-primary' if period=='day' else 'btn-outline-primary'}}" href="{{url_for('maintenance_financial_summary',period='day')}}">اليوم</a>
+    <a class="btn {{'btn-primary' if period=='month' else 'btn-outline-primary'}}" href="{{url_for('maintenance_financial_summary',period='month')}}">هذا الشهر</a>
+    <a class="btn {{'btn-primary' if period=='year' else 'btn-outline-primary'}}" href="{{url_for('maintenance_financial_summary',period='year')}}">هذه السنة</a>
+  </div>
+  <form action="{{url_for('maintenance_financial_summary')}}" class="row g-2 align-items-end mb-3">
+    <input type="hidden" name="period" value="custom">
+    <div class="col-12 col-md-4"><label class="form-label">من</label><input class="form-control" type="date" name="from" value="{{from_date}}" required></div>
+    <div class="col-12 col-md-4"><label class="form-label">إلى</label><input class="form-control" type="date" name="to" value="{{to_date}}" required></div>
+    <div class="col-12 col-md-4"><button class="btn btn-success w-100">عرض الفترة</button></div>
+  </form>
+  <div class="alert alert-info">مهم: هذه تقارير مبنية على العمليات المسجلة. <strong>الربح الصافي والضريبة لا يُعدان مؤكدين</strong> حتى اكتمال فواتير المبيعات، ضريبة القيمة المضافة، تكلفة قطع الغيار المستخدمة، الأجور وجميع التكاليف. «الدين» القديم معروض مستقلًا ولم يُفترض أنه مبيعات آجلة.</div>
+  {% if summary.legacy_days %}
+    <div class="alert alert-warning">يوجد {{summary.legacy_days}} يوم بالنظام القديم. لا توجد فيه تفاصيل كافية لاستخراج المبيعات بدقة؛ لذلك لم يتم احتسابه كمبيعات صفرية ولم ندخله ضمن صافي المبيعات المسجلة.</div>
+  {% endif %}
+  <div class="mr-cards">
+    <div class="mr-card"><small>المبيعات المسجلة قبل المرتجعات</small><strong>{{'%.2f'|format(summary.sales)}} ريال</strong></div>
+    <div class="mr-card"><small>المرتجعات النقدية للعملاء</small><strong>{{'%.2f'|format(summary.sales_returns)}} ريال</strong></div>
+    <div class="mr-card"><small>صافي المبيعات المسجلة (شامل الضريبة إن وجدت)</small><strong>{{'%.2f'|format(summary.sales_net)}} ريال</strong></div>
+    <div class="mr-card"><small>المبيعات النقدية</small><strong>{{'%.2f'|format(summary.cash_sales)}} ريال</strong></div>
+    <div class="mr-card"><small>المبيعات الآجلة المسجلة صراحة</small><strong>{{'%.2f'|format(summary.credit_sales)}} ريال</strong></div>
+    <div class="mr-card"><small>تحصيل ديون نقدًا — ليس بيعًا جديدًا</small><strong>{{'%.2f'|format(summary.cash_collections)}} ريال</strong></div>
+    <div class="mr-card"><small>استلامات المالك المؤكدة</small><strong>{{'%.2f'|format(summary.approved_owner_withdrawals)}} ريال</strong></div>
+    <div class="mr-card"><small>سحوبات مالك قديمة مدونة في المحاسبة</small><strong>{{'%.2f'|format(summary.legacy_owner_withdrawals)}} ريال</strong></div>
+    <div class="mr-card"><small>المشتريات النقدية المسجلة</small><strong>{{'%.2f'|format(summary.cash_purchases)}} ريال</strong></div>
+    <div class="mr-card"><small>المصروفات النثرية المسجلة</small><strong>{{'%.2f'|format(summary.cash_expenses)}} ريال</strong></div>
+    <div class="mr-card"><small>تكاليف فعلية مدخلة للإدارة</small><strong>{{'%.2f'|format(summary.registered_costs)}} ريال</strong></div>
+    <div class="mr-card"><small>مؤشر مبدئي قبل الضريبة والتكاليف غير المسجلة</small><strong>{{'%.2f'|format(summary.operational_margin_indicator)}} ريال</strong></div>
+  </div>
+  {% if owner %}
+  <div class="alert alert-secondary">حركات مالية لا تُعد مبيعات: إيداعات خزينة المالك بالبنك {{'%.2f'|format(summary.bank_deposit)}} ريال، مسحوبات شخصية {{'%.2f'|format(summary.owner_draw)}} ريال، وإرجاع نقد لصندوق الورشة {{'%.2f'|format(summary.return_workshop)}} ريال. وحركة «دين» التاريخية غير المصنفة {{'%.2f'|format(summary.old_debt)}} ريال، لا نعتبرها مبيعات دون توثيق نوعها.</div>
+  {% endif %}
+  <h5 class="mt-4">حركة الأيام وفحص الصندوق</h5>
+  <div class="mr-table"><table class="table table-bordered table-striped align-middle text-center"><thead><tr><th>التاريخ</th><th>المبيعات</th><th>الصندوق المتوقع</th><th>الصندوق المعدود</th><th>فرق الصندوق</th><th>استلام المالك</th></tr></thead><tbody>
+  {% for d in summary.daily %}<tr>
+    <td><a href="{{url_for('maintenance_daily',date=d.date)}}">{{d.date}}</a></td>
+    {% if d.legacy %}<td colspan="4">سجل قديم — بيانات تفصيلية غير كافية</td>
+    {% else %}
+      <td>{{'%.2f'|format(d.sales)}}</td><td>{{'%.2f'|format(d.expected)}}</td><td>{{'%.2f'|format(d.actual)}}</td><td class="{{'text-danger' if d.variance|abs>0.009 else 'text-success'}}">{{'%.2f'|format(d.variance)}}</td>
+    {% endif %}
+    <td>{{'%.2f'|format(d.owner_handover)}}</td>
+  </tr>{% else %}<tr><td colspan="6">لا توجد أيام محاسبية مسجلة خلال الفترة.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small text-muted">الصندوق المتوقع يفترض أن المشتريات والمصروفات النثرية والمرتجعات المسجلة صُرفت نقدًا من الصندوق. إن دُفعت بوسيلة أخرى فتحتاج المعاملة إلى تصنيف مستقل، وإلا سيظهر فرق غير حقيقي.</p>
+  <h5 class="mt-4">التكاليف الفعلية المدخلة للفترة</h5>
+  <div class="mr-table"><table class="table table-sm table-bordered align-middle"><thead><tr><th>نوع التكلفة</th><th>المبلغ</th></tr></thead><tbody>{% for k,label in cost_types.items() %}<tr><td>{{label}}</td><td>{{'%.2f'|format(summary.costs.get(k,0))}} ريال</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% endblock %}

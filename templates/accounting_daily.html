@@ -118,6 +118,20 @@
             <a href="{{ url_for('maintenance_rejection_alerts') }}" class="btn btn-outline-danger btn-sm mt-2">جميع تنبيهات الصيانة</a>
           </div>
         {% endif %}
+        {% if kind == 'MAINT' %}
+        <div class="alert alert-info mt-3">
+          <strong>💰 استلام المالك للنقدية لا يُعد مبيعات.</strong>
+          سجل الاستلامات الجديدة في <a href="{{url_for('maintenance_cash_custody')}}" class="fw-bold">عهدة النقد</a>، ثم يعتمدها المالك.
+          <a class="btn btn-outline-primary btn-sm ms-2" href="{{url_for('maintenance_financial_summary',period='day')}}">تقرير اليوم</a>
+        </div>
+        {% if maintenance_day and maintenance_day.daily and not maintenance_day.daily[0].legacy %}
+        <div class="row g-2 mt-2">
+          <div class="col-12 col-md-4"><div class="totals-card p-3"><div class="small text-muted">الصندوق المتوقع بعد تسليم المالك</div><div class="fs-5 fw-bold" id="maintenance-expected-cash">{{'%.2f'|format(maintenance_day.daily[0].expected)}}</div></div></div>
+          <div class="col-12 col-md-4"><div class="totals-card p-3"><div class="small text-muted">فرق الصندوق: الفعلي − المتوقع</div><div class="fs-5 fw-bold" id="maintenance-cash-variance">{{'%.2f'|format(maintenance_day.daily[0].variance)}}</div></div></div>
+          <div class="col-12 col-md-4"><div class="totals-card p-3"><div class="small text-muted">استلام المالك المعتمد اليوم</div><div class="fs-5 fw-bold">{{'%.2f'|format(maintenance_day.approved_owner_withdrawals)}} ريال</div></div></div>
+        </div>
+        {% endif %}
+        {% endif %}
         {% if legacy_read_only %}
           <div class="alert alert-info mt-3 mb-0 edit-lock-alert">
             🔒 هذا سجل بالنظام المحاسبي القديم. يحافظ عرض المحاسبة الحالية على المبالغ الأصلية.
@@ -150,9 +164,11 @@
                   <tr>
                     <td>
                       <select class="form-select form-select-sm daily-line-category" name="line_category">
-                        {% for key, label in [('cash_sales','المبيعات النقدية'),('inputs','المشتريات النقدية'),('cash_returns','المرتجعات النقدية'),('debt','الدين'),('payment','سداد الدين'),('tamara','تمارا'),('emkan','إمكان'),('petty','مصروفات نثرية'),('mada','مدفوعات الشبكة مدى'),('bank_transfers','الحوالات البنكية'),('cash_received','الكاش المستلم')] %}
-                          {% if kind == 'MAINT' or key != 'cash_sales' %}
-                          <option value="{{ key }}" {% if r.category == key %}selected{% endif %}>{{ label }}</option>
+                        {% for key, label in [('cash_sales','المبيعات النقدية'),('credit_sales','مبيعات آجلة جديدة'),('debt_collection_cash','تحصيل دين عميل نقدًا'),('cash_in','نقد وارد إلى الصندوق'),('supplier_refund_cash','استرداد نقد من مورد'),('inputs','المشتريات النقدية'),('cash_returns','المرتجعات النقدية'),('debt','الدين'),('payment','سداد الدين'),('tamara','تمارا'),('emkan','إمكان'),('petty','مصروفات نثرية'),('mada','مدفوعات الشبكة مدى'),('bank_transfers','الحوالات البنكية'),('cash_received','الكاش المستلم')] %}
+                          {% if kind == 'MAINT' or key not in ('cash_sales','credit_sales','debt_collection_cash','cash_in','supplier_refund_cash') %}
+                          {% if kind != 'MAINT' or key != 'cash_received' or r.category == 'cash_received' %}
+                          <option value="{{ key }}" {% if r.category == key %}selected{% endif %}>{{ 'استلامات المالك القديمة' if kind == 'MAINT' and key == 'cash_received' else 'مرتجعات العملاء النقدية' if kind == 'MAINT' and key == 'cash_returns' else label }}</option>
+                          {% endif %}
                           {% endif %}
                         {% endfor %}
                       </select>
@@ -191,7 +207,7 @@
           {% endif %}
 
           <div class="col-12 col-md-3"><div class="totals-card p-3">
-            <div class="small text-muted">إجمالي الكاش المستلم</div>
+            <div class="small text-muted">{{ 'استلامات المالك القديمة (لا تدخل المبيعات)' if kind == 'MAINT' else 'إجمالي الكاش المستلم' }}</div>
             <div class="fs-5 fw-bold" id="total-cash-received">{{ '%.2f'|format(totals.cash_received) }}</div>
           </div></div>
 
@@ -228,7 +244,7 @@
           </div></div>
 
           <div class="col-12 col-md-3"><div class="totals-card p-3">
-            <div class="small text-muted">إجمالي المدفوعات الآجلة وسدادها</div>
+            <div class="small text-muted">{{ 'حركات الدين القديمة (غير مصنفة كمبيعات)' if kind == 'MAINT' else 'إجمالي المدفوعات الآجلة وسدادها' }}</div>
             <div class="fs-5 fw-bold" id="total-general">{{ '%.2f'|format(totals.general) }}</div>
           </div></div>
 
@@ -238,7 +254,7 @@
           </div></div>
 
           <div class="col-12 col-md-3"><div class="totals-card p-3">
-            <div class="small text-muted">الإجمالي الكلي</div>
+            <div class="small text-muted">{{ 'صافي المبيعات المسجلة (ليس الربح)' if kind == 'MAINT' else 'الإجمالي الكلي' }}</div>
             <div class="fs-5 fw-bold" id="total-overall">{{ '%.2f'|format(totals.total_overall) }}</div>
           </div></div>
 
@@ -313,7 +329,11 @@
 
 <script>
 const dailyKinds = [
-  {% if kind == 'MAINT' %}['cash_sales','المبيعات النقدية'],{% endif %}
+  {% if kind == 'MAINT' %}
+  ['cash_sales','المبيعات النقدية'], ['credit_sales','مبيعات آجلة جديدة'],
+  ['debt_collection_cash','تحصيل دين عميل نقدًا'],['cash_in','نقد وارد إلى الصندوق'],
+  ['supplier_refund_cash','استرداد نقد من مورد'],
+  {% endif %}
   ['inputs','المشتريات النقدية'], ['cash_returns','المرتجعات النقدية'],
   ['debt','الدين'], ['payment','سداد الدين'], ['tamara','تمارا'],
   ['emkan','إمكان'], ['petty','مصروفات نثرية'],
@@ -327,7 +347,10 @@ function addDailyLine(category='{{ "cash_sales" if kind == "MAINT" else "inputs"
   const tr = document.createElement('tr');
   const c = document.createElement('td'), d = document.createElement('td'), a = document.createElement('td');
   const select=document.createElement('select'); select.name='line_category';select.className='form-select form-select-sm daily-line-category';
-  for (const [key,label] of dailyKinds){const opt=new Option(label,key);select.appendChild(opt);}
+  for(const [key,label] of dailyKinds){
+    {% if kind == 'MAINT' %}if(key==='cash_received'&&category!=='cash_received')continue;{% endif %}
+    const opt=new Option(key==='cash_received'&&{{'true' if kind=='MAINT' else 'false'}}?'استلامات المالك القديمة':label,key);select.appendChild(opt);
+  }
   select.value=category;
   const desc=document.createElement('input');desc.name='line_description';desc.className='form-control form-control-sm daily-line-description';desc.maxLength=300;desc.placeholder='النوع أو التفاصيل';desc.value=description;
   const group=document.createElement('div');group.className='input-group input-group-sm';
@@ -351,7 +374,14 @@ function recalcTotals(){
   const cashSales=sums.cash_sales || 0;
   // Workshop cash drawer changes are not additional sales: prevent double counting.
   const drawerDelta={{ '0' if kind == 'MAINT' else 'cashEnd-cashStart' }};
-  const overall=drawerDelta+sums.cash_received+tamara+cashSales+sums.mada+sums.bank_transfers+sums.inputs+general+sums.petty+sums.cash_returns;
+  const overall={% if kind == 'MAINT' %}cashSales+sums.mada+sums.bank_transfers+tamara+(sums.credit_sales||0)-sums.cash_returns{% else %}drawerDelta+sums.cash_received+tamara+cashSales+sums.mada+sums.bank_transfers+sums.inputs+general+sums.petty+sums.cash_returns{% endif %};
+  {% if kind == 'MAINT' %}
+  const approved={{'%.2f'|format(maintenance_day.approved_owner_withdrawals if maintenance_day else 0)}};
+  const ownerBack={{'%.2f'|format(maintenance_day.return_workshop if maintenance_day else 0)}};
+  const expected=cashStart+cashSales+(sums.debt_collection_cash||0)+(sums.cash_in||0)+(sums.supplier_refund_cash||0)-sums.inputs-sums.petty-sums.cash_returns-sums.cash_received-approved+ownerBack;
+  setText('maintenance-expected-cash',expected);
+  setText('maintenance-cash-variance',cashEnd-expected);
+  {% endif %}
   const error=overall-enjaz;
   const values={'total-inputs':sums.inputs,'total-cash-returns':sums.cash_returns,'total-tamara':tamara,
     'total-general':general,'total-petty':sums.petty,'total-cash-start':cashStart,

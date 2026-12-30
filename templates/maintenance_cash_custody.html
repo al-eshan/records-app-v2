@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+.maint-custody{max-width:1200px;margin:12px auto;direction:rtl}
+.maint-custody .mc-card{padding:18px;border-radius:16px;border:1px solid rgba(180,180,180,.25);background:rgba(25,31,39,.08);margin-bottom:16px}
+.maint-custody .mc-forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.maint-custody .mc-form{display:grid;gap:10px}
+.maint-custody .mc-form label{font-weight:700}
+.maint-custody .mc-note{font-size:.88rem;opacity:.8}
+.maint-custody .mc-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.maint-custody table{min-width:720px}
+</style>
+<div class="page-tiles maint-custody">
+  <div class="page-titlebar d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+    <div><h3>🔐 عهدة النقد — صيانة السيارات</h3><p class="text-muted mb-0">عملية داخلية بين صندوق الورشة وخزينة المالك، ولا تُحتسب مبيعات أو مصروفات.</p></div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-secondary" href="{{url_for('maintenance_home')}}">رجوع للصيانة</a>
+      <a class="btn btn-outline-primary" href="{{url_for('maintenance_financial_summary')}}">التقارير المالية</a>
+    </div>
+  </div>
+  {% if owner %}
+  <div class="row g-3 mb-3">
+    <div class="col-12 col-md-6"><div class="mc-card h-100"><div class="text-muted small">إجمالي تسليمات النقد التي اعتمدها المالك منذ تشغيل هذه الميزة</div><div class="fs-4 fw-bold">{{'%.2f'|format(owner_total)}} ريال</div></div></div>
+    <div class="col-12 col-md-6"><div class="mc-card h-100"><div class="text-muted small">العهدة المتبقية الموثقة لدى المالك</div><div class="fs-4 fw-bold">{{'%.2f'|format(owner_balance)}} ريال</div></div></div>
+  </div>
+  {% endif %}
+  <div class="alert alert-info mb-3">السحوبات المسجلة سابقًا في المحاسبة اليومية لا تُضاف تلقائيًا إلى الرصيد الحالي لخزينة المالك؛ فقد تكون أُودعت أو صُرفت سابقًا. يعتمد هذا الرصيد على الاستلامات الجديدة المعتمدة والحركات المسجلة هنا فقط.</div>
+  <div class="mc-forms">
+    <div class="mc-card">
+      <h5>تسجيل تسليم نقدية للمالك</h5>
+      <p class="mc-note">يسجل الموظف الطلب، ثم يعتمد المالك استلام المبلغ بعد عده. قبل الاعتماد يبقى الطلب معلقًا.</p>
+      <form method="post" class="mc-form" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{csrf_token}}"><input type="hidden" name="request_key" value="{{request_key}}">
+        <input type="hidden" name="action" value="request">
+        <div><label class="form-label">تاريخ التسليم</label><input class="form-control" type="date" name="day_date" value="{{today}}" required></div>
+        <div><label class="form-label">المبلغ بالريال</label><input class="form-control" type="number" step="0.01" min="0.01" name="amount" required></div>
+        <div><label class="form-label">ملاحظات</label><input class="form-control" maxlength="300" name="note" placeholder="توقيت التسليم، اسم المسؤول، مرجع الاستلام"></div>
+        <button class="btn btn-primary" type="submit">تسجيل طلب تسليم</button>
+      </form>
+    </div>
+    {% if owner %}
+    <div class="mc-card">
+      <h5>حركة من خزينة المالك</h5>
+      <p class="mc-note">للإيداع البنكي أو إرجاع النقد للورشة أو المسحوبات الشخصية. لا يغيّر هذا النموذج أرباح الصيانة.</p>
+      <form method="post" class="mc-form" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{csrf_token}}"><input type="hidden" name="request_key" value="{{request_key}}">
+        <input type="hidden" name="action" value="outflow">
+        <div><label class="form-label">التاريخ</label><input class="form-control" type="date" name="day_date" value="{{today}}" required></div>
+        <div><label class="form-label">نوع الحركة</label><select class="form-select" name="kind" required>{% for key,label in outflow_types.items() %}<option value="{{key}}">{{label}}</option>{% endfor %}</select></div>
+        <div><label class="form-label">المبلغ بالريال</label><input class="form-control" type="number" step="0.01" min="0.01" name="amount" required></div>
+        <div><label class="form-label">مرجع العملية</label><input class="form-control" maxlength="300" name="note" placeholder="رقم الإيداع أو سبب الصرف"></div>
+        <button class="btn btn-outline-primary" type="submit">حفظ حركة الخزينة</button>
+      </form>
+    </div>
+    <div class="mc-card">
+      <h5>تسجيل التكاليف الفعلية للفترة</h5>
+      <p class="mc-note">سجّل تكلفة القطع المستخدمة وأجور الفنيين والمصروفات المستحقة (وليس مشتريات المخزون بالكامل). هذه بيانات مستقلة لحساب مؤشر الربحية؛ تجنب تسجيل التكلفة مرتين.</p>
+      <form method="post" class="mc-form" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{csrf_token}}"><input type="hidden" name="request_key" value="{{request_key}}">
+        <input type="hidden" name="action" value="cost">
+        <div><label class="form-label">التاريخ</label><input class="form-control" type="date" name="day_date" value="{{today}}" required></div>
+        <div><label class="form-label">نوع التكلفة</label><select class="form-select" name="kind" required>{% for key,label in cost_types.items() %}<option value="{{key}}">{{label}}</option>{% endfor %}</select></div>
+        <div><label class="form-label">المبلغ بالريال</label><input class="form-control" type="number" step="0.01" min="0.01" name="amount" required></div>
+        <div><label class="form-label">المرجع / التفاصيل</label><input class="form-control" maxlength="300" name="note" placeholder="رقم فاتورة أو كشف عمل"></div>
+        <button class="btn btn-outline-success" type="submit">تسجيل تكلفة</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  <div class="mc-card">
+    <h5>طلبات استلام المالك</h5>
+    <div class="mc-scroll"><table class="table table-striped table-bordered align-middle text-center">
+      <thead><tr><th>رقم الطلب</th><th>تاريخ التسليم</th><th>المبلغ</th><th>الموظف</th><th>الحالة</th><th>ملاحظة</th><th>قرار المالك</th></tr></thead><tbody>
+      {% for r in incoming %}
+        <tr><td>{{r.id}}</td><td>{{r.day_date}}</td><td>{{'%.2f'|format(r.amount_cents/100)}}</td><td>{{r.requested_by}}</td>
+        <td><span class="badge bg-{{'success' if r.status=='approved' else 'danger' if r.status=='rejected' else 'warning'}}">{{'تم الاستلام' if r.status=='approved' else 'مرفوض' if r.status=='rejected' else 'بانتظار الاستلام'}}</span></td>
+        <td>{{r.note or '-'}} {% if r.review_note %}<div class="small">{{r.review_note}}</div>{% endif %}</td>
+        <td>{% if owner and r.status=='pending' %}
+          <form method="post" class="d-grid gap-1" onsubmit="return confirm('هل تحققت من النقدية المستلمة فعليًا؟');">
+            <input type="hidden" name="csrf_token" value="{{csrf_token}}"><input type="hidden" name="id" value="{{r.id}}">
+            <input type="text" class="form-control form-control-sm" name="review_note" maxlength="300" placeholder="سبب الرفض (اختياري)">
+            <div class="d-flex gap-1"><button class="btn btn-sm btn-success flex-fill" name="action" value="approve">اعتماد الاستلام</button><button class="btn btn-sm btn-outline-danger flex-fill" name="action" value="reject">رفض</button></div>
+          </form>{% else %}{{r.reviewed_by or '-'}}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="7">لا توجد عمليات تسليم.</td></tr>{% endfor %}
+      </tbody></table></div>
+  </div>
+  {% if owner %}
+  <div class="mc-card"><h5>حركات خزينة المالك</h5><div class="mc-scroll"><table class="table table-bordered table-striped align-middle text-center"><thead><tr><th>التاريخ</th><th>نوع الحركة</th><th>المبلغ</th><th>المرجع</th></tr></thead><tbody>
+    {% for r in outflow %}<tr><td>{{r.day_date}}</td><td>{{outflow_types.get(r.kind,r.kind)}}</td><td>{{'%.2f'|format(r.amount_cents/100)}}</td><td>{{r.note or '-'}}</td></tr>
+    {% else %}<tr><td colspan="4">لا توجد حركات.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+  <div class="mc-card"><h5>التكاليف المسجلة</h5><div class="mc-scroll"><table class="table table-bordered table-striped align-middle text-center"><thead><tr><th>التاريخ</th><th>التكلفة</th><th>المبلغ</th><th>المرجع</th></tr></thead><tbody>
+    {% for r in costs %}<tr><td>{{r.day_date}}</td><td>{{cost_types.get(r.category,r.category)}}</td><td>{{'%.2f'|format(r.amount_cents/100)}}</td><td>{{r.note or '-'}}</td></tr>
+    {% else %}<tr><td colspan="4">لا توجد تكاليف مسجلة.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+  {% endif %}
+</div>
+{% endblock %}
