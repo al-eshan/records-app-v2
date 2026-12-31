@@ -18,7 +18,7 @@
   {% if is_admin %}
   <div class="tile-card mb-3" id="edit-customer">
     <h5 class="mb-2">✏️ تعديل معلومات العميل — الإدارة</h5>
-    <p class="small text-muted">يمكنك تصحيح اسم العميل ورقم الجوال في ملفه وجميع فواتيره المرتبطة. لا تتغير المبالغ أو السداد أو رقم الملف. عند تغيير الجوال يجب توثيق موافقة المراسلة للرقم الجديد.</p>
+    <p class="small text-muted">يمكنك تصحيح الاسم والجوال في جميع فواتير العميل. رقم الجوال اختياري ويُقبل تركه فارغًا؛ لا تتغير المبالغ أو السداد أو رقم الملف. عند تغيير الجوال يلزم توثيق موافقة المراسلة للرقم الجديد.</p>
     <form method="post" action="{{url_for('debt_admin_edit_customer',customer_id=customer.id)}}"
           class="row g-2 align-items-end" onsubmit="return confirm('حفظ الاسم والجوال الجديدين لهذا العميل وجميع فواتيره المرتبطة؟');">
       <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
@@ -28,7 +28,7 @@
       </div>
       <div class="col-md-4">
         <label class="form-label">رقم الجوال</label>
-        <input class="form-control" name="mobile" type="tel" dir="ltr" maxlength="40" required value="{{customer.mobile or ''}}" placeholder="05XXXXXXXX">
+        <input class="form-control" name="mobile" type="tel" dir="ltr" maxlength="40" value="{{customer.mobile or ''}}" placeholder="اختياري — يمكن تركه فارغًا">
       </div>
       <div class="col-md-3 d-grid"><button type="submit" class="btn btn-primary">حفظ بيانات العميل</button></div>
     </form>

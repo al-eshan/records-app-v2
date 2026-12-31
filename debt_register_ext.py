@@ -9,8 +9,8 @@ import json
 import math
 import secrets
 from datetime import date
-from flask import request, session, render_template, redirect, url_for, flash
-from debt_customers_ext import ensure_customer_schema, normalized_phone
+from flask import request, session, render_template, redirect, url_for, flash, jsonify
+from debt_customers_ext import ensure_customer_schema, normalized_phone, normalized_name
 
 BRANCHES = ('ES1', 'ES2', 'ES3')
 
@@ -66,6 +66,8 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
         cols = {r[1] for r in db.execute('PRAGMA table_info(debt_register_entries)')}
         if 'invoice_no' not in cols:
             db.execute('ALTER TABLE debt_register_entries ADD COLUMN invoice_no TEXT')
+        if 'customer_id' not in cols:
+            db.execute('ALTER TABLE debt_register_entries ADD COLUMN customer_id INTEGER')
         db.execute('''CREATE TABLE IF NOT EXISTS debt_register_deleted (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             source_entry_id INTEGER NOT NULL,
@@ -74,6 +76,7 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
             deleted_at TEXT NOT NULL DEFAULT (datetime('now'))
         )''')
         db.execute('CREATE INDEX IF NOT EXISTS idx_debt_register_branch_status ON debt_register_entries(branch_es,status,id)')
+        db.execute('CREATE INDEX IF NOT EXISTS idx_debt_register_customer_id ON debt_register_entries(customer_id,id)')
         db.commit()
         return db
 
@@ -89,7 +92,7 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
         except (ValueError, TypeError):
             raise ValueError('أدخل مبلغًا صحيحًا أكبر من صفر.')
 
-    def form_data(form, allowed):
+    def form_data(form, allowed, db):
         kind = (form.get('entry_type') or '').strip()
         if kind not in ('debt', 'payment'):
             raise ValueError('اختر نوع العملية.')
@@ -98,19 +101,78 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
             raise ValueError('غير مصرح لك بالتسجيل في هذا الفرع.')
         name = (form.get('customer_name') or '').strip()[:150]
         mobile = (form.get('mobile') or '').strip()[:40]
-        invoice_no = (form.get('invoice_no') or '').strip()[:80]
+        linked_raw = (form.get('customer_id') or '').strip()
+        customer_id = None
+        if linked_raw:
+            try:
+                customer_id = int(linked_raw)
+            except (TypeError, ValueError):
+                raise ValueError('ملف العميل المختار غير صحيح. أعد اختيار العميل.')
+            selected = db.execute('''SELECT c.id,c.name,c.mobile FROM debt_customers c
+                WHERE c.id=? AND c.merged_into_customer_id IS NULL
+                AND NOT EXISTS (SELECT 1 FROM debt_customer_archives archived
+                  WHERE archived.customer_id=c.id AND archived.restored_at IS NULL)''',
+                (customer_id,)).fetchone()
+            if not selected:
+                raise ValueError('ملف العميل المختار غير موجود أو محذوف. ابحث عنه مجددًا.')
+            # Canonical identity is owned by management. A notification form
+            # must not change the customer's official name or phone.
+            name = selected['name']
+            mobile = selected['mobile'] or ''
         if len(name) < 2:
             raise ValueError('اسم العميل مطلوب.')
-        if not normalized_phone(mobile):
-            raise ValueError('رقم الجوال غير صالح.')
+        if mobile and not normalized_phone(mobile):
+            raise ValueError('رقم الجوال غير صالح؛ اتركه فارغًا إذا كان غير متوفر.')
+        invoice_no = (form.get('invoice_no') or '').strip()[:80]
         if not invoice_no:
             raise ValueError('رقم الفاتورة مطلوب لتتمكن من طباعتها ومراجعتها.')
         amount = amount_value(form.get('amount'))
         return dict(entry_type=kind, branch_es=branch, customer_name=name,
-                    mobile=mobile, invoice_no=invoice_no, amount=amount,
-                    # Storage for backwards compatibility with previous register.
-                    invoice_date=date.today().isoformat(), invoice_total=amount,
-                    target_debt_id=None)
+                    mobile=mobile, customer_id=customer_id, invoice_no=invoice_no,
+                    amount=amount, invoice_date=date.today().isoformat(),
+                    invoice_total=amount, target_debt_id=None)
+
+    @app.route('/accounting/debts/register/customer-search', methods=['GET'])
+    def debt_registration_customer_search():
+        if not can_view():
+            return denied()
+        db=ready()
+        q=(request.args.get('q') or '').strip()[:100]
+        if len(q)<2:
+            return jsonify({'customers':[]})
+        n=normalized_name(q)
+        trans=q.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹','01234567890123456789'))
+        digits=''.join(ch for ch in trans if '0'<=ch<='9')
+        # LIKE wildcard characters are escaped to prevent unwanted wide results.
+        def sql_like(v):
+            return v.replace('!','!!').replace('%','!%').replace('_','!_')
+        filters=[]
+        params=[]
+        if n:
+            filters.append("c.normalized_name LIKE ? ESCAPE '!'")
+            params.append('%'+sql_like(n)+'%')
+        if len(digits)>=2:
+            filters.append("c.normalized_phone LIKE ? ESCAPE '!'")
+            params.append('%'+sql_like(digits)+'%')
+            # Search the 9665... canonical format when a user types 05...
+            if digits.startswith('05'):
+                filters.append("c.normalized_phone LIKE ? ESCAPE '!'")
+                params.append('%966'+sql_like(digits[1:])+'%')
+            elif digits.startswith('5'):
+                filters.append("c.normalized_phone LIKE ? ESCAPE '!'")
+                params.append('%966'+sql_like(digits)+'%')
+            filters.append('c.id=?')
+            params.append(int(digits))
+        if not filters:
+            return jsonify({'customers':[]})
+        results=db.execute("""SELECT c.id,c.name,c.mobile FROM debt_customers c
+            WHERE c.merged_into_customer_id IS NULL
+             AND NOT EXISTS (SELECT 1 FROM debt_customer_archives a
+                 WHERE a.customer_id=c.id AND a.restored_at IS NULL)
+             AND (""" + ' OR '.join(filters) + """)
+            ORDER BY c.id DESC LIMIT 30""",params).fetchall()
+        return jsonify({'customers':[{'id':int(c['id']),'name':c['name'],
+            'mobile':c['mobile'] or ''} for c in results]})
 
     @app.route('/accounting/debts/register', methods=['GET', 'POST'])
     def debt_registration():
@@ -131,16 +193,17 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
                 if action == 'edit' and not is_manager():
                     return denied()
                 try:
-                    data = form_data(request.form, allowed)
+                    data = form_data(request.form, allowed, db)
                     if action == 'add':
                         with db:
                             db.execute('''INSERT INTO debt_register_entries
                                 (entry_type,customer_name,mobile,branch_es,invoice_no,
-                                 invoice_date,invoice_total,amount,target_debt_id,created_by)
-                                VALUES (?,?,?,?,?,?,?,?,?,?)''',
+                                 invoice_date,invoice_total,amount,target_debt_id,created_by,customer_id)
+                                VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
                                 (data['entry_type'],data['customer_name'],data['mobile'],
                                  data['branch_es'],data['invoice_no'],data['invoice_date'],
-                                 data['invoice_total'],data['amount'],None,session['username']))
+                                 data['invoice_total'],data['amount'],None,session['username'],
+                                 data['customer_id']))
                         flash('تم تسجيل البلاغ. لم يُضف أي دين أو سداد إلى حساب العميل.', 'success')
                     else:
                         row = db.execute('SELECT * FROM debt_register_entries WHERE id=?', (entry_id,)).fetchone()
@@ -148,11 +211,11 @@ def install_debt_register(app, get_db, ensure_ledger, has_permission, master_use
                             raise ValueError('البلاغ غير موجود.')
                         with db:
                             db.execute('''UPDATE debt_register_entries SET entry_type=?,customer_name=?,mobile=?,
-                                branch_es=?,invoice_no=?,amount=?,invoice_total=?,
+                                branch_es=?,invoice_no=?,amount=?,invoice_total=?,customer_id=?,
                                 edited_by=?,edited_at=datetime('now') WHERE id=?''',
                                 (data['entry_type'],data['customer_name'],data['mobile'],
                                  data['branch_es'],data['invoice_no'],data['amount'],data['invoice_total'],
-                                 session['username'],entry_id))
+                                 data['customer_id'],session['username'],entry_id))
                         flash('تم تعديل البلاغ فقط، دون تغيير أرصدة العملاء.', 'success')
                 except ValueError as exc:
                     flash(str(exc),'danger')

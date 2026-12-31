@@ -1,6 +1,20 @@
 {% extends 'base.html' %}
 {% block content %}
 <div class="page-tiles">
+  <style>
+    .reg-customer-field{position:relative}
+    .reg-customer-results{position:absolute;top:100%;right:0;left:0;z-index:1100;
+      max-height:260px;overflow-y:auto;background:#27303b;border:1px solid #7b91a8;
+      border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.4);margin-top:4px}
+    .reg-customer-results[hidden]{display:none!important}
+    .reg-customer-choice{display:block;width:100%;padding:10px 12px;text-align:right;
+      color:#fff;background:transparent;border:0;border-bottom:1px solid #536273;cursor:pointer}
+    .reg-customer-choice:hover,.reg-customer-choice:focus{background:#1e6bff}
+    .reg-customer-choice small{display:block;color:#d8e6f9}
+    .reg-customer-selected{display:flex;flex-wrap:wrap;align-items:center;
+      gap:8px;color:#d3fbe1;font-weight:600;font-size:.86rem}
+    .reg-customer-selected[hidden]{display:none!important}
+  </style>
   <div class="page-titlebar d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div><h3 class="m-0">تسجيل جديد — بلاغات الموظفين</h3>
       <span class="text-muted">هذه البلاغات مستقلة عن «متابعة الدين». اعتماد الاستلام لا يغير أرصدة العملاء.</span></div>
@@ -19,14 +33,26 @@
       <input type="hidden" name="action" value="{{'edit' if edit_row else 'add'}}">
       <input type="hidden" name="entry_id" value="{{edit_row.id if edit_row else ''}}">
       <input type="hidden" name="entry_type" id="regType" value="{{edit_row.entry_type if edit_row else entry_type}}">
+      <input type="hidden" name="customer_id" id="regCustomerId" value="{{edit_row.customer_id or '' if edit_row else ''}}">
       <div class="col-md-2"><label class="form-label">الفرع</label>
         <select name="branch_es" class="form-select" required>{% for es in branches %}
           <option value="{{es}}" {% if edit_row and edit_row.branch_es == es %}selected{% endif %}>{{es}}</option>
         {% endfor %}</select></div>
-      <div class="col-md-3"><label class="form-label">اسم العميل</label>
-        <input name="customer_name" class="form-control" maxlength="150" value="{{edit_row.customer_name if edit_row else ''}}" required></div>
-      <div class="col-md-2"><label class="form-label">رقم الجوال</label>
-        <input name="mobile" type="tel" class="form-control" maxlength="40" value="{{edit_row.mobile if edit_row else ''}}" required></div>
+      <div class="col-md-3 reg-customer-field">
+        <label class="form-label" for="regCustomerName">اسم العميل — ابحث أو اكتب اسمًا جديدًا</label>
+        <input name="customer_name" id="regCustomerName" class="form-control" maxlength="150"
+          autocomplete="off" placeholder="اكتب حرفين ليظهر العملاء المسجلون"
+          value="{{edit_row.customer_name if edit_row else ''}}" required>
+        <div class="reg-customer-results" id="regCustomerResults" role="listbox" hidden></div>
+        <div class="reg-customer-selected mt-1" id="regCustomerSelected" {% if not edit_row or not edit_row.customer_id %}hidden{% endif %}>
+          <span id="regCustomerSelectedLabel">{% if edit_row and edit_row.customer_id %}ملف العميل #{{edit_row.customer_id}}{% endif %}</span>
+          <button class="btn btn-outline-warning btn-sm py-0" type="button" id="regCustomerClear">إلغاء الاختيار</button>
+        </div>
+      </div>
+      <div class="col-md-2"><label class="form-label" for="regCustomerMobile">رقم الجوال (اختياري)</label>
+        <input name="mobile" type="tel" id="regCustomerMobile" class="form-control" maxlength="40"
+          dir="ltr" placeholder="يمكن تركه فارغًا"
+          value="{{edit_row.mobile if edit_row else ''}}"></div>
       <div class="col-md-3"><label class="form-label">رقم الفاتورة</label>
         <input name="invoice_no" class="form-control" maxlength="80" value="{{edit_row.invoice_no or '' if edit_row else ''}}" required placeholder="رقم الفاتورة المطبوعة"></div>
       <div class="col-md-2"><label class="form-label" id="regAmountLabel">المبلغ</label>
@@ -36,7 +62,11 @@
         {% if edit_row %}<a class="btn btn-outline-secondary" href="{{url_for('debt_registration')}}">إلغاء</a>{% endif %}
       </div>
     </form>
-    <p class="small text-muted mt-3 mb-0">الموظف يسجّل دينًا أو سدادًا فقط. الإدارة وحدها تعدّل البلاغات أو تحذفها أو تعتمد استلامها، ثم تُدخِل الفواتير والمبالغ يدويًا في ملف العميل.</p>
+    <p class="small text-muted mt-3 mb-0">
+      اكتب اسم العميل ليظهر لك الموجودون واختر ملفه؛ يُسجل رقم الملف مع البلاغ دون إنشاء عميل مكرر.
+      إذا كان عميلًا جديدًا، اكتب اسمه مباشرة، والجوال اختياري.
+      الموظف يسجّل بلاغًا فقط؛ والإدارة وحدها تعتمد البلاغ ثم تُدخل الفاتورة أو السداد ماليًا من ملف العميل.
+    </p>
   </div>
   <div class="tile-card">
     <div class="d-flex justify-content-between align-items-center flex-wrap mb-3 gap-2">
@@ -53,7 +83,10 @@
         {% for row in entries %}
           <tr>
             <td><strong>{{'دين جديد' if row.entry_type=='debt' else 'سداد دين'}}</strong><div class="small text-muted">{{row.branch_es}}</div></td>
-            <td>{{row.customer_name}}</td><td dir="ltr">{{row.mobile}}</td>
+            <td>{{row.customer_name}}{% if row.customer_id %}
+              <div class="small text-info mt-1">{% if is_manager %}
+                <a class="btn btn-outline-info btn-sm" href="{{url_for('debt_customer_profile',customer_id=row.customer_id)}}">ملف #{{row.customer_id}}</a>
+              {% else %}ملف #{{row.customer_id}}{% endif %}</div>{% endif %}</td><td dir="ltr">{{row.mobile or '—'}}</td>
             <td><a href="{{url_for('debt_registration_receipt',entry_id=row.id)}}" target="_blank" rel="noopener noreferrer">{{row.invoice_no or 'غير مسجل'}}</a>
               <div class="small text-muted">طباعة البلاغ</div></td>
             <td>{% if row.status=='approved' %}
@@ -94,6 +127,75 @@
   document.getElementById('btnNewDebt').addEventListener('click',()=>select('debt'));
   document.getElementById('btnNewPayment').addEventListener('click',()=>select('payment'));
   select(field.value==='payment'?'payment':'debt');
+  const nameInput=document.getElementById('regCustomerName');
+  const mobileInput=document.getElementById('regCustomerMobile');
+  const customerId=document.getElementById('regCustomerId');
+  const results=document.getElementById('regCustomerResults');
+  const chosen=document.getElementById('regCustomerSelected');
+  const chosenLabel=document.getElementById('regCustomerSelectedLabel');
+  const clearButton=document.getElementById('regCustomerClear');
+  const endpoint={{url_for('debt_registration_customer_search')|tojson}};
+  let timer=null,requestNo=0;
+  function closeResults(){results.hidden=true;results.replaceChildren();}
+  function linked(id,name,mobile){
+    customerId.value=String(id);
+    nameInput.value=name;mobileInput.value=mobile||'';
+    nameInput.readOnly=true;mobileInput.readOnly=true;
+    chosenLabel.textContent='تم اختيار ملف العميل #'+id;
+    chosen.hidden=false;closeResults();
+  }
+  function unlink(){
+    customerId.value='';
+    nameInput.readOnly=false;mobileInput.readOnly=false;
+    nameInput.value='';mobileInput.value='';
+    chosen.hidden=true;closeResults();nameInput.focus();
+  }
+  if(customerId.value) {
+    nameInput.readOnly=true;mobileInput.readOnly=true;
+    chosen.hidden=false;
+  }
+  clearButton.addEventListener('click',unlink);
+  async function findExisting(){
+    const q=nameInput.value.trim();const serial=++requestNo;
+    if(q.length<2 || customerId.value){closeResults();return;}
+    try {
+      const response=await fetch(endpoint+'?q='+encodeURIComponent(q),{
+        credentials:'same-origin',headers:{'Accept':'application/json'}
+      });
+      if(!response.ok){closeResults();return;}
+      const payload=await response.json();
+      if(serial!==requestNo||nameInput.value.trim()!==q||customerId.value)return;
+      results.replaceChildren();
+      const matches=(payload.customers||[]);
+      if(!matches.length){
+        const msg=document.createElement('div');msg.className='p-2 text-white';
+        msg.textContent='لا يوجد ملف مطابق. يمكنك تسجيل عميل جديد.';
+        results.appendChild(msg);
+      }else{
+        matches.forEach(c=>{
+          const btn=document.createElement('button');
+          btn.type='button';btn.className='reg-customer-choice';btn.setAttribute('role','option');
+          const main=document.createElement('strong');main.textContent=c.name;
+          const caption=document.createElement('small');
+          caption.textContent='ملف #'+c.id+(c.mobile?' — '+c.mobile:' — دون رقم جوال');
+          btn.append(main,caption);
+          btn.addEventListener('click',()=>linked(c.id,c.name,c.mobile));
+          results.appendChild(btn);
+        });
+      }
+      results.hidden=false;
+    }catch(e){closeResults();}
+  }
+  nameInput.addEventListener('input',()=>{
+    if(customerId.value)return;
+    window.clearTimeout(timer);timer=window.setTimeout(findExisting,240);
+  });
+  nameInput.addEventListener('focus',()=>{
+    if(nameInput.value.trim().length>=2&&!customerId.value)findExisting();
+  });
+  document.addEventListener('click',e=>{
+    if(!nameInput.contains(e.target)&&!results.contains(e.target))closeResults();
+  });
 })();
 </script>
 {% endblock %}

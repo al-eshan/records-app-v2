@@ -5,6 +5,8 @@
 <div>بلاغ داخلي مقدم للإدارة — ليس فاتورة ضريبية ولا إثبات اعتماد مالي</div></header>
 <table><tr><th>العملية</th><td>{{'دين جديد' if row.entry_type=='debt' else 'سداد دين'}}</td></tr>
 <tr><th>اسم العميل</th><td>{{row.customer_name}}</td></tr>
+{% if row.customer_id %}<tr><th>رقم ملف العميل الموجود</th><td>{{row.customer_id}}</td></tr>{% endif %}
+
 <tr><th>رقم الجوال</th><td dir="ltr">{{row.mobile}}</td></tr>
 <tr><th>رقم الفاتورة</th><td>{{row.invoice_no or 'غير مسجل'}}</td></tr>
 <tr><th>المبلغ</th><td>{{'%.2f'|format(row.amount)}} ريال</td></tr>

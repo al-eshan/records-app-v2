@@ -140,8 +140,8 @@ def install_debt_admin(app, get_db, ensure_ledger, master_username):
             mobile=(request.form.get('mobile') or '').strip()
             if not (2 <= len(name) <= 150) or not normalized_name(name):
                 raise ValueError('اسم العميل مطلوب ويجب أن يكون من حرفين إلى 150 حرفًا.')
-            if len(mobile)>40 or not normalized_phone(mobile):
-                raise ValueError('رقم الجوال غير صحيح. أدخل رقمًا صالحًا مثل 05XXXXXXXX.')
+            if len(mobile)>40 or (mobile and not normalized_phone(mobile)):
+                raise ValueError('رقم الجوال غير صحيح. يمكنك تركه فارغًا إذا كان غير متوفر.')
             old_name=current['name'] or ''
             old_mobile=current['mobile'] or ''
             if name==old_name and mobile==old_mobile:
@@ -201,17 +201,17 @@ def install_debt_admin(app, get_db, ensure_ledger, master_username):
                 return render_template('no_permission.html'),403
             name=(request.form.get('name') or '').strip()[:150]
             mobile=(request.form.get('mobile') or '').strip()[:40]
-            if len(name)<2 or not normalized_phone(mobile):
-                flash('أدخل اسم العميل ورقم جوال صحيحًا.', 'danger')
+            if len(name)<2 or (mobile and not normalized_phone(mobile)):
+                flash('أدخل اسم العميل. الجوال اختياري، لكن يجب أن يكون صحيحًا عند إدخاله.', 'danger')
                 return redirect(url_for('debt_admin_new_customer'))
             matches=customer_matches(db,name,mobile,limit=100)
             if matches:
                 flash('يوجد ملف مشابه. راجع ملفات العملاء الحالية قبل إنشاء ملف جديد لمنع تكرار العميل.', 'danger')
                 return redirect(url_for('debt_admin_new_customer'))
-            archived_match=db.execute('''SELECT c.id FROM debt_customers c
+            archived_match=(db.execute('''SELECT c.id FROM debt_customers c
                 JOIN debt_customer_archives a ON a.customer_id=c.id
                 WHERE a.restored_at IS NULL AND c.normalized_phone=?
-                LIMIT 1''',(normalized_phone(mobile),)).fetchone()
+                LIMIT 1''',(normalized_phone(mobile),)).fetchone() if mobile else None)
             if archived_match:
                 flash('هذا الجوال مرتبط بعميل موجود في محذوفات العملاء. استعد ملفه أولًا لمنع تكرار الحساب.', 'danger')
                 return redirect(url_for('debt_admin_new_customer'))
