@@ -99,6 +99,131 @@
   .mtx-readable .mr-card strong {font-size:1.15rem;overflow-wrap:anywhere;}
 }
 
+
+/* 2026-12-31: opaque surfaces for reliable contrast against the light site background.
+   Keep this rule local to the MAINT screens. */
+.mtx-readable .page-titlebar,
+.mtx-readable .mc-card,
+.mtx-readable .mr-card,
+.mtx-readable .mc-scroll,
+.mtx-readable .mr-table,
+.mtx-readable > .alert {
+  background:#252d37 !important;
+  color:#f8fafc !important;
+  border-color:#64748b !important;
+}
+.mtx-readable .page-titlebar h3,
+.mtx-readable .mc-card h5,
+.mtx-readable .mr-card strong,
+.mtx-readable .mc-card .fw-bold,
+.mtx-readable .mc-card .fs-4 {
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+}
+.mtx-readable .page-titlebar .text-muted,
+.mtx-readable .mr-card small,
+.mtx-readable .mc-card .text-muted,
+.mtx-readable .mc-note {
+  color:#e2e8f0 !important;
+  opacity:1 !important;
+}
+.mtx-readable .alert,
+.mtx-readable .alert strong {
+  background-color:#203348 !important;
+  color:#f8fafc !important;
+}
+.mtx-readable .form-control,
+.mtx-readable .form-select {
+  background:#374453 !important;
+  color:#fff !important;
+  -webkit-text-fill-color:#fff !important;
+  border:1px solid #8393a6 !important;
+  opacity:1 !important;
+}
+.mtx-readable .form-control::placeholder {
+  color:#e2e8f0 !important;
+  -webkit-text-fill-color:#e2e8f0 !important;
+  opacity:1 !important;
+}
+.mtx-readable input[type="date"] {
+  min-height:48px;
+  direction:ltr !important;
+  unicode-bidi:normal !important;
+  text-align:left !important;
+  color-scheme:dark !important;
+  background-color:#374453 !important;
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+  font-variant-numeric:tabular-nums;
+}
+.mtx-readable input[type="date"]::-webkit-date-and-time-value {
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+  text-align:left !important;
+}
+.mtx-readable input[type="date"]::-webkit-datetime-edit {
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+}
+.mtx-readable input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity:1 !important;
+}
+.mtx-readable .table th,
+.mtx-readable .table td {
+  color:#f8fafc !important;
+}
+.mtx-readable .btn-outline-primary {
+  color:#ffffff !important;
+  background-color:#244b88 !important;
+  border-color:#75adff !important;
+}
+.mtx-readable .btn-outline-primary:hover,
+.mtx-readable .btn-outline-primary:focus {
+  background-color:#1d4ed8 !important;
+  color:#fff !important;
+}
+.mtx-readable .btn-outline-success {
+  color:#ffffff !important;
+  background-color:#116534 !important;
+  border-color:#6ee7b7 !important;
+}
+.mtx-readable .btn-outline-success:hover,
+.mtx-readable .btn-outline-success:focus {
+  background-color:#047857 !important;
+  color:#fff !important;
+}
+.mtx-readable .btn-outline-danger {
+  color:#fff !important;
+  background-color:#8e2830 !important;
+  border-color:#fca5a5 !important;
+}
+.mtx-readable > form.row {
+  background:#252d37 !important;
+  padding:18px !important;
+  border:1px solid #64748b !important;
+  border-radius:16px !important;
+  margin-left:0 !important;
+  margin-right:0 !important;
+}
+.mtx-readable > form.row label {color:#f8fafc !important;}
+.mtx-readable > .d-flex.mb-3 .btn-outline-primary {
+  color:#fff !important;
+  background:#263c60 !important;
+  border-color:#93c5fd !important;
+}
+.mtx-readable.maint-report > h5 {
+  color:#17212d !important;
+  -webkit-text-fill-color:#17212d !important;
+}
+.mtx-readable.maint-report > p.small.text-muted {
+  color:#334155 !important;
+}
+@media(max-width:767.98px){
+  .mtx-readable > form.row {padding:14px !important;}
+  .mtx-readable .form-control,
+  .mtx-readable .form-select {font-size:16px !important;}
+}
+
 </style>
 <div class="page-tiles maint-custody mtx-readable">
   <div class="page-titlebar d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
@@ -122,7 +247,7 @@
       <form method="post" class="mc-form" autocomplete="off">
         <input type="hidden" name="csrf_token" value="{{csrf_token}}"><input type="hidden" name="request_key" value="{{request_key}}">
         <input type="hidden" name="action" value="request">
-        <div><label class="form-label">تاريخ التسليم</label><input class="form-control" type="date" name="day_date" value="{{today}}" required></div>
+        <div><label class="form-label">تاريخ التسليم</label><input class="form-control" type="date" dir="ltr" lang="en" name="day_date" value="{{today}}" required></div>
         <div><label class="form-label">المبلغ بالريال</label><input class="form-control" type="number" step="0.01" min="0.01" name="amount" required></div>
         <div><label class="form-label">ملاحظات</label><input class="form-control" maxlength="300" name="note" placeholder="توقيت التسليم، اسم المسؤول، مرجع الاستلام"></div>
         <button class="btn btn-primary" type="submit">تسجيل طلب تسليم</button>
@@ -135,7 +260,7 @@
       <form method="post" class="mc-form" autocomplete="off">
         <input type="hidden" name="csrf_token" value="{{csrf_token}}"><input type="hidden" name="request_key" value="{{request_key}}">
         <input type="hidden" name="action" value="outflow">
-        <div><label class="form-label">التاريخ</label><input class="form-control" type="date" name="day_date" value="{{today}}" required></div>
+        <div><label class="form-label">التاريخ</label><input class="form-control" type="date" dir="ltr" lang="en" name="day_date" value="{{today}}" required></div>
         <div><label class="form-label">نوع الحركة</label><select class="form-select" name="kind" required>{% for key,label in outflow_types.items() %}<option value="{{key}}">{{label}}</option>{% endfor %}</select></div>
         <div><label class="form-label">المبلغ بالريال</label><input class="form-control" type="number" step="0.01" min="0.01" name="amount" required></div>
         <div><label class="form-label">مرجع العملية</label><input class="form-control" maxlength="300" name="note" placeholder="رقم الإيداع أو سبب الصرف"></div>
@@ -148,7 +273,7 @@
       <form method="post" class="mc-form" autocomplete="off">
         <input type="hidden" name="csrf_token" value="{{csrf_token}}"><input type="hidden" name="request_key" value="{{request_key}}">
         <input type="hidden" name="action" value="cost">
-        <div><label class="form-label">التاريخ</label><input class="form-control" type="date" name="day_date" value="{{today}}" required></div>
+        <div><label class="form-label">التاريخ</label><input class="form-control" type="date" dir="ltr" lang="en" name="day_date" value="{{today}}" required></div>
         <div><label class="form-label">نوع التكلفة</label><select class="form-select" name="kind" required>{% for key,label in cost_types.items() %}<option value="{{key}}">{{label}}</option>{% endfor %}</select></div>
         <div><label class="form-label">المبلغ بالريال</label><input class="form-control" type="number" step="0.01" min="0.01" name="amount" required></div>
         <div><label class="form-label">المرجع / التفاصيل</label><input class="form-control" maxlength="300" name="note" placeholder="رقم فاتورة أو كشف عمل"></div>

@@ -40,6 +40,52 @@
   .maintenance-home .btn-outline-success{color:#bbf7d0;border-color:#86efac}
   @media(max-width:700px){.maintenance-grid{grid-template-columns:1fr}.maintenance-rejection-item .btn{width:100%}.maintenance-home .page-titlebar{padding:16px}}
 
+
+/* Legible workshop navigation buttons outside dark cards */
+.maintenance-home > .d-flex.mt-3 > a.btn {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:48px;
+  font-weight:800;
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+  text-shadow:none !important;
+  box-shadow:0 3px 10px rgba(0,0,0,.12);
+}
+.maintenance-home > .d-flex.mt-3 > a.btn-outline-primary {
+  background:#1d4ed8 !important;
+  border:2px solid #1d4ed8 !important;
+}
+.maintenance-home > .d-flex.mt-3 > a.btn-outline-success {
+  background:#08783b !important;
+  border:2px solid #08783b !important;
+}
+.maintenance-home > .d-flex.mt-3 > a.btn:hover,
+.maintenance-home > .d-flex.mt-3 > a.btn:focus {
+  filter:brightness(1.1);
+  color:#fff !important;
+}
+.maintenance-home .page-titlebar,
+.maintenance-home .maintenance-tile,
+.maintenance-home .maintenance-rejection-panel {
+  background:#252d37 !important;
+  color:#ffffff !important;
+}
+.maintenance-home .maintenance-rejection-panel .text-muted,
+.maintenance-home .maintenance-desc {
+  color:#e2e8f0 !important;
+  opacity:1 !important;
+}
+.maintenance-home .maintenance-rejection-panel .btn-outline-danger {
+  background:#9f2532 !important;
+  color:#fff !important;
+  border-color:#ffb4bb !important;
+}
+@media(max-width:767.98px){
+  .maintenance-home > .d-flex.mt-3 > a.btn{width:100%;white-space:normal;text-align:center;}
+}
+
 </style>
 <div class="page-tiles maintenance-home">
   <div class="page-titlebar">
