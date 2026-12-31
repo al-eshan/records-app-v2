@@ -9,8 +9,98 @@
 .maint-custody .mc-note{font-size:.88rem;opacity:.8}
 .maint-custody .mc-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .maint-custody table{min-width:720px}
+
+/* Match Al Eshan's existing dark glass cards and improve text contrast. */
+.mtx-readable .page-titlebar,
+.mtx-readable .mc-card,
+.mtx-readable .mr-card {
+  background: var(--glass-strong, rgba(31,36,42,.82)) !important;
+  border: 1px solid var(--glass-border, rgba(255,255,255,.18)) !important;
+  border-radius: 16px;
+  box-shadow: var(--glass-shadow, 0 16px 36px rgba(0,0,0,.2));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff !important;
+}
+.mtx-readable .page-titlebar {padding: 20px 22px;}
+.mtx-readable .page-titlebar h3,
+.mtx-readable .mc-card h5,
+.mtx-readable h5,
+.mtx-readable .mr-card strong,
+.mtx-readable .mc-card .fs-4,
+.mtx-readable .mc-card .fw-bold {
+  color:#fff !important;
+  opacity:1 !important;
+  text-shadow: 0 1px 2px rgba(0,0,0,.38);
+}
+.mtx-readable .text-muted,
+.mtx-readable .mr-card small,
+.mtx-readable .mc-note,
+.mtx-readable .small.text-muted {
+  color:#e2e8f0 !important;
+  opacity:1 !important;
+}
+.mtx-readable label,
+.mtx-readable .form-label {color:#f8fafc !important;opacity:1!important;}
+.mtx-readable .form-control,
+.mtx-readable .form-select {
+  color:#fff !important;
+  background:rgba(255,255,255,.11) !important;
+  border-color:rgba(255,255,255,.4) !important;
+  color-scheme: dark;
+}
+.mtx-readable .form-control::placeholder {color:#d0d9e6 !important;opacity:1;}
+.mtx-readable .form-control:focus,
+.mtx-readable .form-select:focus {border-color:#93c5fd !important;box-shadow:0 0 0 .2rem rgba(59,130,246,.28)!important;}
+.mtx-readable .form-select option {background:#fff !important;color:#1f2937 !important;}
+.mtx-readable .btn-outline-primary {color:#bfdbfe;border-color:#93c5fd;}
+.mtx-readable .btn-outline-primary:hover {background:#2563eb;color:#fff;}
+.mtx-readable .btn-outline-success {color:#bbf7d0;border-color:#86efac;}
+.mtx-readable .btn-outline-success:hover {color:#fff;}
+.mtx-readable .btn-outline-danger {color:#fecaca;border-color:#fca5a5;}
+.mtx-readable .btn-outline-danger:hover {color:#fff;}
+.mtx-readable .mc-scroll,
+.mtx-readable .mr-table {
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
+  padding:12px;
+  border-radius:14px;
+  background:var(--glass-strong,rgba(31,36,42,.82)) !important;
+  border:1px solid var(--glass-border,rgba(255,255,255,.18)) !important;
+  color:#fff!important;
+  box-shadow:var(--glass-shadow,0 16px 36px rgba(0,0,0,.2));
+  backdrop-filter:blur(8px);
+}
+.mtx-readable .table {
+  --bs-table-color: #f8fafc;
+  --bs-table-striped-color: #fff;
+  --bs-table-striped-bg: rgba(255,255,255,.055);
+  --bs-table-border-color: rgba(255,255,255,.24);
+  --bs-table-bg: transparent;
+  color:#f8fafc !important;
+}
+.mtx-readable .table thead th {background:rgba(0,0,0,.78)!important;color:#fff!important;}
+.mtx-readable .table tbody td,
+.mtx-readable .table tbody th {color:#f8fafc !important;}
+.mtx-readable .table tbody tr:hover > * {background-color:rgba(255,255,255,.075)!important;}
+.mtx-readable .table a:not(.btn) {color:#bfdbfe;text-decoration:underline;text-underline-offset:3px;}
+.mtx-readable .table a:not(.btn):hover {color:#fff;}
+.mtx-readable .table .text-danger {color:#fca5a5!important;}
+.mtx-readable .table .text-success {color:#86efac!important;}
+.mtx-readable .badge.bg-warning {color:#1f2937!important;}
+.mtx-readable .badge.bg-danger,
+.mtx-readable .badge.bg-success {color:#fff!important;}
+.mtx-readable .alert {color:#fff!important;}
+.mtx-readable .alert a:not(.btn) {color:#bfdbfe!important;text-decoration:underline;}
+.mtx-readable .alert .text-muted {color:#e2e8f0!important;}
+@media(max-width:767.98px) {
+  .mtx-readable .page-titlebar {padding:16px;}
+  .mtx-readable .mc-card,.mtx-readable .mr-card {padding:16px;}
+  .mtx-readable .mr-card strong {font-size:1.15rem;overflow-wrap:anywhere;}
+}
+
 </style>
-<div class="page-tiles maint-custody">
+<div class="page-tiles maint-custody mtx-readable">
   <div class="page-titlebar d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
     <div><h3>🔐 عهدة النقد — صيانة السيارات</h3><p class="text-muted mb-0">عملية داخلية بين صندوق الورشة وخزينة المالك، ولا تُحتسب مبيعات أو مصروفات.</p></div>
     <div class="d-flex gap-2 flex-wrap">
