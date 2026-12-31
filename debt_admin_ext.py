@@ -125,6 +125,71 @@ def install_debt_admin(app, get_db, ensure_ledger, master_username):
             json.dumps(dict(after),ensure_ascii=False) if after is not None else None,
             session.get('username') or ''))
 
+    @app.route('/accounting/debts/customer/<int:customer_id>/edit',methods=['POST'])
+    def debt_admin_edit_customer(customer_id):
+        """Management-only customer identity correction, across every invoice."""
+        if not admin():
+            return deny()
+        if not checked():
+            flash('انتهت صلاحية طلب التعديل. افتح ملف العميل وحاول مجددًا.', 'danger')
+            return destination(customer_id)
+        db=ready()
+        try:
+            current=customer(db,customer_id)
+            name=(request.form.get('name') or '').strip()
+            mobile=(request.form.get('mobile') or '').strip()
+            if not (2 <= len(name) <= 150) or not normalized_name(name):
+                raise ValueError('اسم العميل مطلوب ويجب أن يكون من حرفين إلى 150 حرفًا.')
+            if len(mobile)>40 or not normalized_phone(mobile):
+                raise ValueError('رقم الجوال غير صحيح. أدخل رقمًا صالحًا مثل 05XXXXXXXX.')
+            old_name=current['name'] or ''
+            old_mobile=current['mobile'] or ''
+            if name==old_name and mobile==old_mobile:
+                flash('لم تتغير بيانات العميل.', 'info')
+                return destination(customer_id)
+            old_normalized=normalized_phone(old_mobile)
+            new_normalized=normalized_phone(mobile)
+            with db:
+                db.execute('''UPDATE debt_customers SET name=?,normalized_name=?,
+                    mobile=?,normalized_phone=?,updated_at=datetime('now')
+                    WHERE id=? AND merged_into_customer_id IS NULL''',
+                    (name,normalized_name(name),mobile,new_normalized,customer_id))
+                # Older invoices contain denormalized snapshots. Keep them in
+                # sync so legacy searches, exports and collection flows do not
+                # silently use a stale customer name or phone number.
+                db.execute('''UPDATE debts_ledger
+                    SET customer_name=?,mobile=? WHERE customer_id=?''',
+                    (name,mobile,customer_id))
+                if old_normalized!=new_normalized:
+                    # Consent from the old phone number must not transfer to
+                    # a different recipient; reapproval is needed to message.
+                    db.execute('''UPDATE debt_customer_policy
+                        SET policy='pending',consent_at=NULL,consent_source=NULL,
+                            pause_until=NULL,updated_by=?,updated_at=datetime('now')
+                        WHERE customer_id=?''',
+                        (session.get('username') or '',customer_id))
+                    # Pending confirmation links for WhatsApp chats opened
+                    # against the old number must not be confirmed as new.
+                    cols={col[1] for col in db.execute(
+                        'PRAGMA table_info(debt_manual_whatsapp_open)').fetchall()}
+                    if {'status','cancelled_at','cancelled_by'}.issubset(cols):
+                        db.execute('''UPDATE debt_manual_whatsapp_open
+                            SET status='cancelled',cancelled_at=datetime('now'),
+                                cancelled_by=?
+                            WHERE customer_id=? AND status='opened' ''',
+                            (session.get('username') or '',customer_id))
+                db.execute('''INSERT INTO debt_customer_identity_audit
+                    (customer_id,old_name,new_name,old_mobile,new_mobile,performed_by)
+                    VALUES (?,?,?,?,?,?)''',
+                    (customer_id,old_name,name,old_mobile,mobile,
+                     session.get('username') or ''))
+            flash('تم تعديل اسم العميل وجواله في جميع فواتيره دون تغيير أي مبلغ أو سداد.' +
+                  (' تم إلغاء موافقة المراسلة القديمة؛ يلزم توثيق الموافقة للجوال الجديد.'
+                   if old_normalized!=new_normalized else ''),'success')
+        except ValueError as ex:
+            flash(str(ex),'danger')
+        return destination(customer_id)
+
     @app.route('/accounting/debts/management/customer',methods=['GET','POST'])
     def debt_admin_new_customer():
         if not admin():

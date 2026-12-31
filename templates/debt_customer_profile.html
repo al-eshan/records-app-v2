@@ -16,6 +16,23 @@
     <div class="col-md-3"><div class="tile-card"><div class="small text-muted">إجمالي الدين المستحق بعد الخصم</div><div class="fs-5 fw-bold">{{'%.2f'|format(totals.remaining)}} ريال</div></div></div>
   </div>
   {% if is_admin %}
+  <div class="tile-card mb-3" id="edit-customer">
+    <h5 class="mb-2">✏️ تعديل معلومات العميل — الإدارة</h5>
+    <p class="small text-muted">يمكنك تصحيح اسم العميل ورقم الجوال في ملفه وجميع فواتيره المرتبطة. لا تتغير المبالغ أو السداد أو رقم الملف. عند تغيير الجوال يجب توثيق موافقة المراسلة للرقم الجديد.</p>
+    <form method="post" action="{{url_for('debt_admin_edit_customer',customer_id=customer.id)}}"
+          class="row g-2 align-items-end" onsubmit="return confirm('حفظ الاسم والجوال الجديدين لهذا العميل وجميع فواتيره المرتبطة؟');">
+      <input type="hidden" name="csrf_token" value="{{admin_debt_token}}">
+      <div class="col-md-5">
+        <label class="form-label">اسم العميل</label>
+        <input class="form-control" name="name" maxlength="150" minlength="2" required value="{{customer.name}}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">رقم الجوال</label>
+        <input class="form-control" name="mobile" type="tel" dir="ltr" maxlength="40" required value="{{customer.mobile or ''}}" placeholder="05XXXXXXXX">
+      </div>
+      <div class="col-md-3 d-grid"><button type="submit" class="btn btn-primary">حفظ بيانات العميل</button></div>
+    </form>
+  </div>
   <div class="tile-card mb-3">
     <h5>خصم من إجمالي مديونية العميل — الإدارة</h5>
     <p class="text-muted small">الخصم هنا من مجموع المديونية المتبقية لجميع الفواتير، ولا يغير قيمة أو تاريخ أو المتبقي المسجل داخل أي فاتورة. يمكنك تصحيح الخصم بسجل مستقل.</p>
@@ -112,6 +129,19 @@
       </tbody>
     </table></div>
   </div>
+  {% if is_admin and identity_history %}
+  <div class="tile-card mb-3">
+    <h5>سجل تعديل اسم العميل والجوال</h5>
+    <div class="table-responsive"><table class="table table-bordered table-striped align-middle text-center">
+      <thead><tr><th>التاريخ</th><th>الاسم السابق</th><th>الاسم الجديد</th><th>الجوال السابق</th><th>الجوال الجديد</th><th>الإدارة</th></tr></thead>
+      <tbody>{% for h in identity_history %}<tr>
+        <td>{{h.performed_at}}</td><td>{{h.old_name}}</td><td>{{h.new_name}}</td>
+        <td dir="ltr">{{h.old_mobile or '-'}}</td><td dir="ltr">{{h.new_mobile or '-'}}</td>
+        <td>{{h.performed_by}}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  {% endif %}
   {% if is_admin and customer_discount_history %}
   <div class="tile-card mb-3">
     <h5>سجل خصومات إجمالي العميل وتصحيحها</h5>

@@ -5191,126 +5191,127 @@ def accounting_debts_detail(es, row_id):
 @app.route("/accounting/debts/<es>/export")
 @login_required
 def accounting_debts_export(es):
-    db = get_db()
-    ensure_debts_ledger_schema(db)
-    ensure_discount_schema(db)
-
+    """One Excel row per active customer file, not per invoice."""
     es = (es or "").strip().upper()
-    if es not in ["ALL", "ES1", "ES2", "ES3", "ADM"]:
+    if es not in ("ALL", "ES1", "ES2", "ES3", "ADM"):
         flash("الفرع غير صحيح", "danger")
         return redirect(url_for("accounting_home"))
-
     if not can_view_debt_permission(es):
         flash("ليس لديك صلاحية للوصول إلى هذه الصفحة", "danger")
         return redirect(url_for("home"))
 
-    if es == "ALL":
-        rows = db.execute("""
-            SELECT es, invoice_date, customer_name, mobile, address,
-                   invoice_total, paid_amount, remaining_amount,
-                   last_sent_at, created_at, updated_at
-            FROM debts_ledger
-            ORDER BY id DESC
-        """).fetchall()
-    else:
-        rows = db.execute("""
-            SELECT es, invoice_date, customer_name, mobile, address,
-                   invoice_total, paid_amount, remaining_amount,
-                   last_sent_at, created_at, updated_at
-            FROM debts_ledger
-            WHERE es = ?
-            ORDER BY id DESC
-        """, (es,)).fetchall()
+    # The canonical customer directory stores the latest name and phone.
+    # This also runs non-destructive migrations for older invoice records.
+    db = DEBT_CUSTOMERS['setup']()
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    # A client may have invoices across multiple branches. Aggregate FIRST;
+    # customer-level credits are then deducted exactly once for ALL.
+    # Credits cannot be allocated to a single branch without an explicit
+    # allocation policy; branch-only exports show their own gross balance.
+    branch_clause = "" if es == "ALL" else " AND d.es = ?"
+    sql = """SELECT c.id AS customer_id,c.name,c.mobile,
+                    COUNT(d.id) AS invoice_count,
+                    GROUP_CONCAT(DISTINCT d.es) AS branches,
+                    COALESCE(SUM(d.invoice_total),0) AS invoices,
+                    COALESCE(SUM(d.paid_amount),0) AS paid,
+                    COALESCE(SUM(d.remaining_amount),0) AS gross_due
+             FROM debt_customers c
+             JOIN debts_ledger d ON d.customer_id=c.id""" + branch_clause + """
+             WHERE c.merged_into_customer_id IS NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM debt_customer_archives archived
+                   WHERE archived.customer_id=c.id AND archived.restored_at IS NULL
+               )
+             GROUP BY c.id ORDER BY c.id DESC"""
+    rows = db.execute(sql, () if es == "ALL" else (es,)).fetchall()
+    discounts = all_customer_discounts(db) if es == "ALL" else {}
 
     wb = Workbook()
     ws = wb.active
-    ws.title = "دفتر الديون" if es == "ALL" else f"دفتر الديون {es}"
+    ws.title = "ملخص العملاء" if es == "ALL" else f"ملخص {es}"
+    ws.sheet_view.rightToLeft = True
+    is_all = es == "ALL"
+    column_count = 9 if is_all else 8
+    last_col = "I" if is_all else "H"
+    title = (
+        "دفتر الديون — ملخص صافي المديونية لكل عميل بعد الخصومات"
+        if is_all else
+        f"دفتر الديون {es} — المتبقي في الفرع قبل خصومات العميل العامة"
+    )
+    ws.merge_cells(f"A1:{last_col}1")
+    ws["A1"] = title
+    ws["A1"].font = Font(name="Arial",size=14,bold=True,color="FFFFFF")
+    ws["A1"].fill = PatternFill(fill_type="solid",fgColor="202833")
+    ws["A1"].alignment = Alignment(horizontal="center",vertical="center")
+    ws.row_dimensions[1].height = 36
 
-    ws.append([
-        "الفرع",
-        "تاريخ الفاتورة",
-        "اسم العميل",
-        "رقم الجوال",
-        "العنوان",
-        "إجمالي الفاتورة",
-        "المبلغ المسدد",
-        "المبلغ المتبقي",
-        "آخر تاريخ للإرسال",
-        "تاريخ الإنشاء",
-        "آخر تحديث",
-    ])
+    columns = [
+        "رقم الملف", "اسم العميل", "رقم الجوال", "الفروع",
+        "عدد الفواتير", "إجمالي مبالغ الفواتير",
+        "إجمالي المسدد",
+    ]
+    if is_all:
+        columns.extend(["خصم إجمالي العميل", "صافي الدين الباقي"])
+    else:
+        columns.append("المتبقي في الفرع قبل الخصم العام")
+    ws.append(columns)
+    for cell in ws[2]:
+        cell.fill = PatternFill(fill_type="solid",fgColor="334155")
+        cell.font = Font(name="Arial",bold=True,color="FFFFFF",size=11)
+        cell.alignment = Alignment(horizontal="center",vertical="center",wrap_text=True)
+    ws.row_dimensions[2].height = 32
 
-    for r in rows:
-        ws.append([
-            r["es"],
-            r["invoice_date"],
-            r["customer_name"],
-            r["mobile"],
-            r["address"],
-            r["invoice_total"],
-            r["paid_amount"],
-            r["remaining_amount"],
-            r["last_sent_at"],
-            r["created_at"],
-            r["updated_at"],
-        ])
+    def safe_excel_text(value):
+        text = str(value or "")
+        # Never allow untrusted customer names to be interpreted as formulas.
+        return "'" + text if text.lstrip().startswith(("=","+","-","@")) else text
 
-    # Invoice lines keep their original monetary amounts. Customer discounts
-    # are separate and must appear in the exported account summary, never
-    # be silently allocated to a dated invoice.
-    if es == "ALL":
-        ws_clients = wb.create_sheet("أرصدة العملاء")
-        ws_clients.append([
-            "رقم الملف", "اسم العميل", "رقم الجوال", "إجمالي الفواتير",
-            "إجمالي المسدد", "المتبقي قبل الخصم", "خصومات العميل",
-            "صافي الدين المستحق"
-        ])
-        customer_rows = db.execute("""SELECT c.id,c.name,c.mobile,
-             COALESCE(SUM(d.invoice_total),0) AS invoice,
-             COALESCE(SUM(d.paid_amount),0) AS paid,
-             COALESCE(SUM(d.remaining_amount),0) AS remaining
-             FROM debt_customers c
-             LEFT JOIN debts_ledger d ON d.customer_id=c.id
-             WHERE c.merged_into_customer_id IS NULL
-               AND NOT EXISTS (
-                 SELECT 1 FROM debt_customer_archives x
-                 WHERE x.customer_id=c.id AND x.restored_at IS NULL)
-             GROUP BY c.id ORDER BY c.id""").fetchall()
-        discounts = all_customer_discounts(db)
-        for client in customer_rows:
-            gross = round(float(client["remaining"] or 0),2)
-            credit = discounts.get(int(client["id"]),0.0)
-            ws_clients.append([
-                client["id"],client["name"],client["mobile"],
-                round(float(client["invoice"] or 0),2),
-                round(float(client["paid"] or 0),2),gross,credit,
-                round(max(0.0,gross-credit),2)
-            ])
-        ws_credits = wb.create_sheet("سجل خصومات العملاء")
-        ws_credits.append([
-            "رقم السجل", "رقم ملف العميل", "العملية", "المبلغ",
-            "رصيد الخصم قبل", "رصيد الخصم بعد",
-            "المستحق قبل", "المستحق بعد", "السبب", "الإدارة", "وقت التسجيل"
-        ])
-        for credit in db.execute("""SELECT * FROM debt_customer_discount_journal
-                                   ORDER BY id""").fetchall():
-            ws_credits.append([
-                credit["id"],credit["customer_id"],credit["action"],
-                credit["amount"],credit["old_discount"],credit["new_discount"],
-                credit["old_due"],credit["new_due"],credit["note"],
-                credit["performed_by"],credit["created_at"]
-            ])
+    for client in rows:
+        gross = round(float(client["gross_due"] or 0), 2)
+        credit = round(float(discounts.get(int(client["customer_id"]),0.0)),2)
+        due = round(max(0.0,gross-credit),2) if is_all else gross
+        values = [
+            int(client["customer_id"]),
+            safe_excel_text(client["name"]),
+            safe_excel_text(client["mobile"]),
+            safe_excel_text(client["branches"]),
+            int(client["invoice_count"] or 0),
+            round(float(client["invoices"] or 0),2),
+            round(float(client["paid"] or 0),2),
+        ]
+        if is_all:
+            values.extend([credit,due])
+        else:
+            values.append(due)
+        ws.append(values)
+        row_number=ws.max_row
+        fill=PatternFill(fill_type="solid",fgColor="F1F5F9" if row_number%2 else "FFFFFF")
+        for column in range(1,column_count+1):
+            cell=ws.cell(row=row_number,column=column)
+            cell.fill=fill
+            cell.font=Font(name="Arial",color="17212F",size=11,
+                           bold=(column==column_count))
+            cell.alignment=Alignment(vertical="center",horizontal="center"
+                                     if column!=2 else "right")
+            if column>=6:
+                cell.number_format='#,##0.00'
+        ws.cell(row=row_number,column=3).number_format="@"
+        ws.row_dimensions[row_number].height=24
+
+    widths = [15,38,22,20,18,24,22,25,25] if is_all else [15,38,22,20,18,24,22,35]
+    for i,width in enumerate(widths,start=1):
+        ws.column_dimensions[chr(64+i)].width=width
+    ws.freeze_panes="E3"
+    ws.auto_filter.ref=f"A2:{last_col}{max(ws.max_row,2)}"
+    ws.print_options.horizontalCentered=True
 
     output = BytesIO()
     wb.save(output)
     output.seek(0)
-
-    file_name = "debts_all.xlsx" if es == "ALL" else f"debts_{es}.xlsx"
-
+    filename = "debts_customers_summary_all.xlsx" if is_all else f"debts_customers_summary_{es}.xlsx"
     return send_file(
-        output,
-        as_attachment=True,
-        download_name=file_name,
+        output,as_attachment=True,download_name=filename,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
 

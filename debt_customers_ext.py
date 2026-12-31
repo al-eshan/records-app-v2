@@ -83,6 +83,19 @@ def ensure_customer_schema(db):
     )''')
     db.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_customer_archive_active
       ON debt_customer_archives(customer_id) WHERE restored_at IS NULL''')
+    # Customer identity changes must remain traceable independently of the
+    # invoice and payment journals. No invoice sums are touched by edits.
+    db.execute('''CREATE TABLE IF NOT EXISTS debt_customer_identity_audit (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL,
+      old_name TEXT NOT NULL,
+      new_name TEXT NOT NULL,
+      old_mobile TEXT,
+      new_mobile TEXT,
+      performed_by TEXT NOT NULL,
+      performed_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_customer_identity_audit ON debt_customer_identity_audit(customer_id,id)')
     db.execute('''CREATE TABLE IF NOT EXISTS debt_customer_override_audit (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       new_customer_id INTEGER NOT NULL,
@@ -346,6 +359,7 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
         invoice_history = []
         payment_history = []
         customer_discount_history = []
+        identity_history = []
         if is_admin():
             if not session.get('_debt_admin_csrf'):
                 session['_debt_admin_csrf'] = secrets.token_hex(24)
@@ -357,6 +371,8 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
                     WHERE customer_id=? ORDER BY id DESC LIMIT 300''',(customer_id,)).fetchall()
             customer_discount_history = db.execute('''SELECT * FROM debt_customer_discount_journal
                 WHERE customer_id=? ORDER BY id DESC LIMIT 300''',(customer_id,)).fetchall()
+            identity_history = db.execute('''SELECT * FROM debt_customer_identity_audit
+                WHERE customer_id=? ORDER BY id DESC LIMIT 100''',(customer_id,)).fetchall()
             payment_exists = db.execute("""SELECT 1 FROM sqlite_master
                 WHERE type='table' AND name='debt_invoice_payments'""").fetchone()
             if payment_exists:
@@ -366,6 +382,7 @@ def install_customer_directory(app,get_db,ensure_debts,has_debt_permission,maste
                                debts=visible,totals=totals,invoice_history=invoice_history,
                                payment_history=payment_history,
                                customer_discount_history=customer_discount_history,
+                               identity_history=identity_history,
                                customer_discount_nonce=secrets.token_hex(16),
                                admin_debt_token=admin_debt_token,
                                aliases=aliases,merges=merges,
